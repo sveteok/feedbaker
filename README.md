@@ -6,6 +6,8 @@ Feedbaker provides an end-to-end feedback workflow: website owners register thei
 
 The project covers the full lifecycle of a modern web application: architecture, relational data modeling, backend APIs, frontend development, authentication and authorization, AI integration, automated testing, CI/CD, containerized development, and cloud deployment.
 
+**Live Product:** [https://feedbaker.vercel.app/](https://feedbaker.vercel.app/)
+
 ## Product Overview
 
 Feedbaker helps websites and web applications collect feedback without building a custom feedback system from scratch.
