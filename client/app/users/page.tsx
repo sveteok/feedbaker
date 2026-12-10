@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { getUser } from "@/lib/providers/auth";
 import {
   dehydrate,
   HydrationBoundary,
@@ -9,6 +11,9 @@ import { DEFAULT_QUERY } from "@/config/constants";
 import { prefetchUsersQuery } from "@/features/users/prefetchQuery";
 
 export default async function UsersPage() {
+  const user = await getUser();
+  if (!user?.is_admin) redirect("/");
+
   const queryClient = new QueryClient();
   await prefetchUsersQuery(queryClient, DEFAULT_QUERY);
 

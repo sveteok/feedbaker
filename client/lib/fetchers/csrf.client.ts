@@ -1,5 +1,6 @@
 import axios from "axios";
 
+import { API_REQUEST_TIMEOUT_MS } from "@/config/constants";
 import { absoluteURL } from "@/config/env";
 
 const CSRF_COOKIE_NAME = "XSRF-TOKEN";
@@ -29,6 +30,7 @@ const ensureCsrfToken = async (): Promise<string> => {
   await axios.get(`${absoluteURL}/api/profile/csrf`, {
     headers: { "Cache-Control": "no-cache, no-store, must-revalidate" },
     withCredentials: true,
+    timeout: API_REQUEST_TIMEOUT_MS,
   });
 
   const token = getCookieValue(CSRF_COOKIE_NAME);
