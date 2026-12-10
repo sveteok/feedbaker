@@ -1,4 +1,4 @@
-import { FEEDBACK_PAGE_SIZE } from "@/config/constants";
+import { API_REQUEST_TIMEOUT_MS, FEEDBACK_PAGE_SIZE } from "@/config/constants";
 import { absoluteURL } from "@/config/env";
 import { getAxiosErrorMessage } from "@/lib/utils/errors";
 import { Feedback, PaginatedFeedback } from "@/types/feedback";
@@ -49,10 +49,11 @@ export const summarizeFeedback = async (
 };
 
 export const getFeedback = async (
-  searchUiQuery: FeedbackSearchUiQueryProps & { cookieHeader?: string }
+  searchUiQuery: FeedbackSearchUiQueryProps,
+  withCredentials = false
 ): Promise<PaginatedFeedback> => {
   try {
-    const { page = 1, search = "", site_id, cookieHeader } = searchUiQuery;
+    const { page = 1, search = "", site_id } = searchUiQuery;
 
     const searchRestQuery = {
       limit: FEEDBACK_PAGE_SIZE,
@@ -64,9 +65,11 @@ export const getFeedback = async (
     const response = await axios.get(`${baseURL}`, {
       headers: {
         "Cache-Control": "no-cache, no-store, must-revalidate",
-        ...(cookieHeader ? { Cookie: cookieHeader } : {}),
       },
-      withCredentials: true,
+      // The fetch adapter omits cookies for public reads, even on the same origin.
+      adapter: "fetch",
+      withCredentials,
+      timeout: API_REQUEST_TIMEOUT_MS,
       params: searchRestQuery,
     });
 

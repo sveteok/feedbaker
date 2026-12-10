@@ -1,22 +1,12 @@
 "use client";
-import { useEffect } from "react";
 
-import { Section, SectionContent, Title } from "@/components/Ui";
+import { useEffect } from "react";
+import { RequestError } from "@/components/Loading";
 
 export default function MainError({ error }: { error: Error }) {
   useEffect(() => {
-    console.error("Caught by error.tsx:", error);
+    console.error("Route render failed:", error);
   }, [error]);
 
-  return (
-    <Section>
-      <Title className="bg-red-500">Access Denied</Title>
-      <SectionContent className="bg-red-500">
-        <div className="p-6 xtext-center text-black xtext-xs bg-gray-50">
-          <p>Something went wrong!</p>
-          <p>{error.message}</p>
-        </div>
-      </SectionContent>
-    </Section>
-  );
+  return <RequestError retry={() => window.location.reload()} />;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { cn, SectionContent, TableHolder, Title } from "../Ui";
 import { SvgCopyClipboard } from "../Svg";
 
@@ -37,6 +37,10 @@ const WidgetInstructionsColors = {
   },
 };
 
+const subscribeToOrigin = () => () => {};
+const getOrigin = () => window.location.origin;
+const getServerOrigin = () => "";
+
 const WidgetInstructions = ({ site_id }: InputFormProps) => {
   const [state, setState] = useState<WidgetInstructionsColorsProps>(
     WidgetInstructionsColors.style1
@@ -49,7 +53,8 @@ const WidgetInstructions = ({ site_id }: InputFormProps) => {
     WidgetInstructionsColors.style4,
   ];
 
-  const scriptTxt = `<script src="${window.location.origin}/feedbaker.js" data-site="${site_id}" data-bg="${state.bg}" data-fg="${state.fg}"></script>`;
+  const origin = useSyncExternalStore(subscribeToOrigin, getOrigin, getServerOrigin);
+  const scriptTxt = `<script src="${origin}/feedbaker.js" data-site="${site_id}" data-bg="${state.bg}" data-fg="${state.fg}"></script>`;
 
   return (
     <>

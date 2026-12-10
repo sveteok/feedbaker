@@ -15,7 +15,7 @@ import {
 } from "@/lib/fetchers/feedback";
 
 import { queryKeys } from "@/lib/react-query/queryKeys";
-import { Feedback, PaginatedFeedback } from "@/types/feedback";
+import { Feedback } from "@/types/feedback";
 
 import {
   FeedbackAddFormData,
@@ -62,29 +62,7 @@ export function useFeedbackMutation(action: FeedbackMutationAction) {
     onSuccess: async (newFeedback) => {
       if (newFeedback === null) return;
 
-      queryClient.setQueryData<PaginatedFeedback>(
-        queryKeys.feedback.lists.filtered({
-          site_id: newFeedback.site_id,
-          page: 1,
-          search: "",
-        }),
-        (old) => {
-          const oldFeedback = old?.feedback ?? [];
-          return {
-            feedback: [newFeedback, ...oldFeedback],
-            totalCount: (old?.totalCount ?? 0) + 1,
-          };
-        }
-      );
-
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.feedback.lists.filtered({
-          page: 1,
-          search: "",
-          site_id: newFeedback.site_id,
-        }),
-        exact: false,
-      });
+      await invalidateFeedbackList();
 
       toast.success("Feedback Added!");
 

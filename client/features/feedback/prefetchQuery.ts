@@ -10,15 +10,10 @@ export async function prefetchFeedbackQuery(
   client: QueryClient,
   query: FeedbackSearchUiQueryProps
 ) {
-  try {
-    await client.prefetchQuery({
-      queryKey: queryKeys.feedback.lists.filtered(query),
-      queryFn: async () => await getFeedbackServer(query),
-      staleTime: 1000 * 60,
-    });
-  } catch (error) {
-    console.error("Prefetch feedback failed:", error);
-  }
+  await client.fetchQuery({
+    queryKey: queryKeys.feedback.lists.filtered(query),
+    queryFn: () => getFeedbackServer(query),
+  });
 }
 
 export async function prefetchFeedbackDetailQuery(

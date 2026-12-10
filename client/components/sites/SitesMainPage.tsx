@@ -69,7 +69,7 @@ export default function SitesMainPage() {
     updateParams({ search: value, page: 0 });
   };
 
-  const { data: sites } = useSitesQuery(query);
+  const { data: sites } = useSitesQuery(query, user?.is_admin === true);
 
   return (
     <Section>

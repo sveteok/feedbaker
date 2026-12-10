@@ -1,4 +1,5 @@
 import axios, { AxiosResponse } from "axios";
+import { z } from "zod";
 import { getAxiosErrorMessage } from "@/lib/utils/errors";
 import { getCsrfHeaders } from "@/lib/fetchers/csrf.client";
 
@@ -11,23 +12,26 @@ import {
   userSchema,
 } from "@/validations/users";
 import { absoluteURL } from "@/config/env";
-import { SITE_PAGE_SIZE } from "@/config/constants";
+import { API_REQUEST_TIMEOUT_MS, SITE_PAGE_SIZE } from "@/config/constants";
 const baseURL = `${absoluteURL}/api/users`;
 
-export const fetchProfile = async (): Promise<UserPayload | null> => {
+const profileSchema = userSchema.extend({ exp: z.number().optional() });
+export type SessionUser = z.infer<typeof profileSchema>;
+
+export const fetchProfile = async (
+  signal: AbortSignal
+): Promise<SessionUser | null> => {
   try {
     const response = await axios.get(`${absoluteURL}/api/profile`, {
       headers: { "Cache-Control": "no-cache, no-store, must-revalidate" },
       withCredentials: true,
+      signal,
+      timeout: API_REQUEST_TIMEOUT_MS,
     });
-    const result = userSchema.safeParse(response.data);
-    if (!result.success) {
-      throw new Error("Invalid server response");
-    }
-
-    return result.data;
-  } catch {
-    return null;
+    return profileSchema.parse(response.data);
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === 401) return null;
+    throw error;
   }
 };
 
@@ -43,6 +47,7 @@ export const logout = async (): Promise<boolean> => {
           ...csrfHeaders,
         },
         withCredentials: true,
+        timeout: API_REQUEST_TIMEOUT_MS,
       }
     );
     if (!response) {
@@ -65,6 +70,7 @@ export const handleCredentialResponse = async (
       {
         headers: { "Cache-Control": "no-cache, no-store, must-revalidate" },
         withCredentials: true,
+        timeout: API_REQUEST_TIMEOUT_MS,
       }
     );
     const result = authenticatedUserSchema.safeParse(response.data);
@@ -124,6 +130,7 @@ export const getSiteUsers = async (
       },
       withCredentials: true,
       params: searchRestQuery,
+      timeout: API_REQUEST_TIMEOUT_MS,
     });
 
     const result = paginatedUsersSchema.safeParse(response.data);

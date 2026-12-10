@@ -9,14 +9,15 @@ import {
 } from "@/validations/sites";
 import { absoluteURL } from "@/config/env";
 import { PaginatedSites, Site } from "@/types/sites";
-import { SITE_PAGE_SIZE } from "@/config/constants";
+import { API_REQUEST_TIMEOUT_MS, SITE_PAGE_SIZE } from "@/config/constants";
 import { getAxiosErrorMessage } from "@/lib/utils/errors";
 import { getCsrfHeaders } from "@/lib/fetchers/csrf.client";
 
 const baseURL = `${absoluteURL}/api/sites`;
 
 export const getSites = async (
-  searchUiQuery: SearchUiQueryProps
+  searchUiQuery: SearchUiQueryProps,
+  withCredentials = false
 ): Promise<PaginatedSites> => {
   try {
     const { page = 1, search = "", owner_id = "" } = searchUiQuery;
@@ -31,7 +32,9 @@ export const getSites = async (
     const response = await axios.get(baseURL, {
       headers: { "Cache-Control": "no-cache, no-store, must-revalidate" },
       params: searchRestQuery,
-      withCredentials: true,
+      adapter: "fetch",
+      withCredentials,
+      timeout: API_REQUEST_TIMEOUT_MS,
     });
 
     const result = paginatedSitesSchema.safeParse(response.data);

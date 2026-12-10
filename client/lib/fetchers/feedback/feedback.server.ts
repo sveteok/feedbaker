@@ -1,7 +1,6 @@
 "use server";
 
 import axios from "axios";
-import { cookies } from "next/headers";
 
 import { Feedback } from "@/types/feedback";
 import {
@@ -15,13 +14,7 @@ import { getFeedback } from "./feedback.client";
 const baseURL = `${absoluteURL}/api/feedback`;
 
 export async function getFeedbackServer(query: FeedbackSearchUiQueryProps) {
-  const cookieStore = await cookies();
-  const cookieHeader = cookieStore.toString();
-
-  return getFeedback({
-    ...query,
-    cookieHeader,
-  });
+  return getFeedback(query);
 }
 
 export const getFeedbackDetailServer = async (
