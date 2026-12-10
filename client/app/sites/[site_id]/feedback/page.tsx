@@ -14,7 +14,6 @@ import FeedbackMainPage from "@/components/feedback/FeedbackMainPage";
 import SiteCard from "@/components/sites/SiteCard";
 import { Section, SectionContent } from "@/components/Ui";
 import { prefetchFeedbackQuery } from "@/features/feedback/prefetchQuery";
-import { getUser } from "@/lib/providers/auth";
 
 export default async function SiteDetailsPage({
   params,
@@ -29,15 +28,14 @@ export default async function SiteDetailsPage({
   const result = siteGetByIdSchema.safeParse({ site_id });
   if (!result.success) notFound();
 
-  const user = await getUser();
   const queryClient = new QueryClient();
 
   const page = Number(resolvedSearchParams?.page ?? 1);
   const search = resolvedSearchParams?.search ?? "";
 
   await Promise.all([
-    await prefetchSiteQuery(queryClient, site_id),
-    await prefetchFeedbackQuery(queryClient, { page, search, site_id }),
+    prefetchSiteQuery(queryClient, site_id),
+    prefetchFeedbackQuery(queryClient, { page, search, site_id }),
   ]);
 
   const site = queryClient.getQueryData<Site | null>(
@@ -49,7 +47,7 @@ export default async function SiteDetailsPage({
       {site && (
         <Section>
           <SectionContent>
-            <SiteCard site={site} user={user} />
+            <SiteCard site={site} user={null} />
           </SectionContent>
 
           <FeedbackMainPage

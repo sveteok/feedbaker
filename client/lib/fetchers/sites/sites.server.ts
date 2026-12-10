@@ -1,12 +1,9 @@
 "use server";
 
 import axios, { AxiosResponse } from "axios";
-import { cookies } from "next/headers";
 
 import { Site, PaginatedSites } from "@/types/sites";
 import {
-  paginatedSitesSchema,
-  SearchQueryProps,
   SearchUiQueryProps,
   SiteAddFormData,
   siteSchema,
@@ -14,44 +11,15 @@ import {
 import { getAxiosErrorMessage } from "@/lib/utils/errors";
 
 import { absoluteURL } from "@/config/env";
-import { SITE_PAGE_SIZE } from "@/config/constants";
+import { API_REQUEST_TIMEOUT_MS } from "@/config/constants";
+import { getSites } from "./sites.client";
 
 const baseURL = `${absoluteURL}/api/sites`;
 
 export const getSitesServer = async (
   searchUiQuery: SearchUiQueryProps
 ): Promise<PaginatedSites> => {
-  try {
-    const cookieStore = await cookies();
-    const cookieHeader = cookieStore.toString();
-
-    const { page = 1, search = "" } = searchUiQuery;
-
-    const searchRestQuery: SearchQueryProps = {
-      limit: SITE_PAGE_SIZE,
-      offset: Math.max((page - 1) * SITE_PAGE_SIZE, 0),
-      searchText: search,
-    };
-
-    const response = await axios.get(baseURL, {
-      // headers: { "Cache-Control": "no-cache, no-store, must-revalidate" },
-      headers: { Cookie: cookieHeader },
-      withCredentials: true,
-      params: searchRestQuery,
-    });
-
-    const result = paginatedSitesSchema.safeParse(response.data);
-
-    if (!result.success) {
-      console.error("getSites: invalid response", result.error);
-      throw new Error("Invalid server response");
-    }
-
-    return result.data;
-  } catch (error: unknown) {
-    console.error("getSites error:", error);
-    throw new Error(getAxiosErrorMessage(error));
-  }
+  return getSites(searchUiQuery);
 };
 
 const axiosServer = axios.create({
@@ -64,6 +32,7 @@ const axiosServer = axios.create({
 export const getSiteServer = async (id: string): Promise<Site | null> => {
   try {
     const response = await axiosServer.get(`${baseURL}/${id}`, {
+      signal: AbortSignal.timeout(API_REQUEST_TIMEOUT_MS),
       headers: { "Cache-Control": "no-cache, no-store, must-revalidate" },
     });
 

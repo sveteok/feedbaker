@@ -7,7 +7,7 @@ export async function prefetchUsersQuery(
   client: QueryClient,
   query: SearchUserUiQueryProps
 ) {
-  await client.prefetchQuery({
+  await client.fetchQuery({
     queryKey: queryKeys.users.lists.filtered(query),
     queryFn: () => getUsersServer(query),
   });

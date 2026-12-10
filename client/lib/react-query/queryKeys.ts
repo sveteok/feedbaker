@@ -7,13 +7,15 @@ export const queryKeys = {
     all: ["sites"] as const,
     lists: {
       root: () => [...queryKeys.sites.all, "list"] as const,
-      filtered: (filters: {
-        page?: number;
-        search?: string;
-        site_id?: string;
-        owner_id?: string;
-      }) =>
-        [...queryKeys.sites.all, "list", normalizeFilters(filters)] as const,
+      filtered: (
+        filters: {
+          page?: number;
+          search?: string;
+          site_id?: string;
+          owner_id?: string;
+        },
+        admin = false
+      ) => [...queryKeys.sites.lists.root(), normalizeFilters(filters), admin] as const,
     },
     detail: (id: string) => [...queryKeys.sites.all, "byId", id] as const,
   },
@@ -22,12 +24,15 @@ export const queryKeys = {
     all: ["feedback"] as const,
     lists: {
       root: () => [...queryKeys.feedback.all, "list"] as const,
-      filtered: (filters: {
-        page?: number;
-        search?: string;
-        site_id?: string;
-      }) =>
-        [...queryKeys.feedback.all, "list", normalizeFilters(filters)] as const,
+      filtered: (
+        filters: {
+          page?: number;
+          search?: string;
+          site_id?: string;
+          owner_id?: string;
+        },
+        viewer: string | null = null
+      ) => [...queryKeys.feedback.lists.root(), normalizeFilters(filters), viewer] as const,
     },
     detail: (id: string) => [...queryKeys.feedback.all, "byId", id] as const,
   },

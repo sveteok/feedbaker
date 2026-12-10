@@ -76,7 +76,7 @@ export default function FeedbackMainPage({
     updateParams({ page: 0, search: value });
   };
 
-  const canUpdate = user && (user.user_id === site.owner_id || user?.is_admin);
+  const canUpdate = user && (user.user_id === site.owner_id || user.is_admin);
   const summarizeTimeoutMs = 5 * 60 * 1000;
   const [currentTime, setCurrentTime] = useState(0);
 
@@ -107,7 +107,10 @@ export default function FeedbackMainPage({
     !summarizing &&
     now - Math.max(summEnd, summStart) > summarizeTimeoutMs;
 
-  const { data: feedback } = useFeedbackQuery(query);
+  const viewer = canUpdate
+    ? user.is_admin ? `admin:${user.user_id}` : user.user_id
+    : null;
+  const { data: feedback } = useFeedbackQuery(query, viewer);
   return (
     <>
       <Title>
