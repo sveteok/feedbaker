@@ -104,12 +104,16 @@ async function startBrowser(t) {
     `--user-data-dir=${directory}`,
     "about:blank",
   ], { stdio: "ignore" });
+  let socket;
   t.after(async () => {
+    socket?.close();
     if (chrome.exitCode === null && chrome.signalCode === null) {
+      const exited = once(chrome, "exit");
       chrome.kill();
-      await once(chrome, "exit");
+      await exited;
     }
-    await rm(directory, { recursive: true, force: true });
+    // Chrome subprocesses can still be flushing the profile after the parent exits.
+    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
   const port = await waitFor(async () => {
@@ -117,9 +121,8 @@ async function startBrowser(t) {
     return file.split("\n")[0];
   }, "Chrome DevTools port");
   const targets = await fetch(`http://127.0.0.1:${port}/json/list`).then((res) => res.json());
-  const socket = new WebSocket(targets.find(({ type }) => type === "page").webSocketDebuggerUrl);
+  socket = new WebSocket(targets.find(({ type }) => type === "page").webSocketDebuggerUrl);
   await once(socket, "open");
-  t.after(() => socket.close());
 
   const calls = new Map();
   let nextId = 0;
