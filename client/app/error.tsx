@@ -1,12 +1,21 @@
 "use client";
 
-import { useEffect } from "react";
+import { startTransition, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { RequestError } from "@/components/Loading";
 
-export default function MainError({ error }: { error: Error }) {
+export default function MainError({ error, reset }: { error: Error; reset: () => void }) {
+  const router = useRouter();
   useEffect(() => {
     console.error("Route render failed:", error);
   }, [error]);
 
-  return <RequestError retry={() => window.location.reload()} />;
+  return (
+    <RequestError retry={() => {
+      startTransition(() => {
+        router.refresh();
+        reset();
+      });
+    }} />
+  );
 }

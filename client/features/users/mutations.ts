@@ -29,16 +29,16 @@ export function useUserMutation(
 
 export function useUserMutation(action: UserMutationAction) {
   const router = useRouter();
-  const { setUser } = useAuth();
+  const { changeSession } = useAuth();
 
   const createMutation = useMutation<UserPayload | null, Error, string>({
-    mutationFn: handleCredentialResponse,
+    gcTime: 0,
+    mutationFn: (credential) => changeSession(() => handleCredentialResponse(credential), false),
     onSuccess: async (newUser) => {
       if (newUser === null) {
         toast.error("Unable to sign in. Please try again.");
         return;
       }
-      await setUser(newUser);
       toast.success(`Welcome ${newUser.name}!`);
       router.push("/profile");
       router.refresh();
@@ -47,11 +47,11 @@ export function useUserMutation(action: UserMutationAction) {
   });
 
   const deleteMutation = useMutation<UserPayload | null, Error, string>({
-    mutationFn: deleteUser,
+    gcTime: 0,
+    mutationFn: (id) => changeSession(() => deleteUser(id), true),
 
-    onSuccess: async () => {
-      // The API clears the current session cookie after a successful deletion.
-      await setUser(null);
+    onSuccess: (deletedUser) => {
+      if (!deletedUser) return;
       toast.success("User deleted!");
       router.replace("/");
       router.refresh();

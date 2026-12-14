@@ -37,6 +37,6 @@ export function AuthGate({
   }, [destination, router]);
 
   if (status === "error") return <RequestError retry={retry} />;
-  if (status === "loading" || destination) return <Loading />;
+  if (status !== "authenticated" || destination) return <Loading />;
   return children;
 }

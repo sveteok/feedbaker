@@ -97,6 +97,7 @@ export const deleteUser = async (id: string): Promise<UserPayload | null> => {
     const response: AxiosResponse = await axios.delete(`${baseURL}/${id}`, {
       headers: csrfHeaders,
       withCredentials: true,
+      timeout: API_REQUEST_TIMEOUT_MS,
     });
 
     const result = userSchema.safeParse(response.data);
@@ -106,16 +107,17 @@ export const deleteUser = async (id: string): Promise<UserPayload | null> => {
     }
     return result.data;
   } catch (error: unknown) {
-    console.error(error);
+    console.error(getAxiosErrorMessage(error));
     throw new Error(getAxiosErrorMessage(error));
   }
 };
 
 export const getSiteUsers = async (
-  searchUiQuery: SearchUserUiQueryProps & { cookieHeader?: string }
+  searchUiQuery: SearchUserUiQueryProps,
+  signal?: AbortSignal
 ): Promise<PaginatedUsers> => {
   try {
-    const { page = 1, search = "", cookieHeader } = searchUiQuery;
+    const { page = 1, search = "" } = searchUiQuery;
 
     const searchRestQuery: SearchuserQueryProps = {
       limit: SITE_PAGE_SIZE,
@@ -126,10 +128,10 @@ export const getSiteUsers = async (
     const response = await axios.get(baseURL, {
       headers: {
         "Cache-Control": "no-cache, no-store, must-revalidate",
-        ...(cookieHeader ? { Cookie: cookieHeader } : {}),
       },
       withCredentials: true,
       params: searchRestQuery,
+      signal,
       timeout: API_REQUEST_TIMEOUT_MS,
     });
 

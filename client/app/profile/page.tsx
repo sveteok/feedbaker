@@ -19,7 +19,7 @@ import UserDeleteContent from "@/components/users/UserDeleteContent";
 
 export default function ProfilePage() {
   const router = useRouter();
-  const { setUser, user } = useAuth();
+  const { changeSession, user } = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
   const deleteUserMutation = useUserMutation("onDelete");
 
@@ -29,13 +29,12 @@ export default function ProfilePage() {
   const handleLogout = async () => {
     setLoggingOut(true);
     try {
-      const isSuccess = await logout();
+      const isSuccess = await changeSession(logout, true);
       if (!isSuccess) {
         toast.error("Logout failed");
         return;
       }
       toast.success(`Goodbye ${userName}!`);
-      await setUser(null);
       router.replace("/");
       router.refresh();
     } catch (error) {

@@ -1,24 +1,18 @@
 "use client";
 
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
+
 import { queryKeys } from "@/lib/react-query/queryKeys";
-import { getSiteUsers } from "@lib/fetchers/users";
-import { PaginatedUsers } from "@/types/users";
-import { SearchUiQueryProps } from "@/validations/feedback";
-import { useCallback, useMemo } from "react";
+import { getSiteUsers } from "@/lib/fetchers/users/auth.client";
+import { SearchUserUiQueryProps } from "@/validations/users";
 
-export function useSiteUsersQuery(query: SearchUiQueryProps) {
-  const queryKey = useMemo(
-    () => queryKeys.users.lists.filtered(query),
-    [query]
-  );
-
-  const queryFn = useCallback(() => getSiteUsers(query), [query]);
-
-  return useSuspenseQuery<PaginatedUsers>({
-    queryKey,
-    queryFn,
+export function useSiteUsersQuery(query: SearchUserUiQueryProps, scope: string | null) {
+  return useQuery({
+    queryKey: queryKeys.users.lists.filtered(query, scope ?? ""),
+    queryFn: ({ signal }) => getSiteUsers(query, signal),
+    enabled: scope !== null,
     staleTime: 60_000,
     networkMode: "always",
+    throwOnError: true,
   });
 }

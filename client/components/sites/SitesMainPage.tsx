@@ -2,9 +2,9 @@
 
 import { useMemo, useState } from "react";
 
-import { ErrorBoundary } from "react-error-boundary";
-import { Suspense } from "react";
 
+import { Loading } from "@/components/Loading";
+import { QueryBoundary } from "@/components/QueryBoundary";
 import Search from "@/components/Search";
 import SiteList from "@/components/sites/SiteList";
 
@@ -23,7 +23,16 @@ import { SITE_PAGE_SIZE } from "@/config/constants";
 import { useAuth } from "@/lib/providers/AuthContext";
 
 export default function SitesMainPage() {
-  const { user } = useAuth();
+  const { scope } = useAuth();
+  return (
+    <QueryBoundary key={scope}>
+      <SitesContent />
+    </QueryBoundary>
+  );
+}
+
+function SitesContent() {
+  const { user, scope } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -69,7 +78,9 @@ export default function SitesMainPage() {
     updateParams({ search: value, page: 0 });
   };
 
-  const { data: sites } = useSitesQuery(query, user?.is_admin === true);
+  const { data: sites } = useSitesQuery(query, user?.is_admin ? scope : null);
+
+  if (!sites) return <Loading />;
 
   return (
     <Section>
@@ -110,30 +121,14 @@ export default function SitesMainPage() {
           statusText={`sites found: ${sites.totalCount}`}
         />
 
-        <ErrorBoundary
-          fallbackRender={({ error, resetErrorBoundary }) => (
-            <div className="alert alert-danger m-3">
-              <h4>Something went wrong loading sites.</h4>
-              <p>{error instanceof Error ? error.message : "Unknown error"}</p>
-              <button className="btn btn-primary" onClick={resetErrorBoundary}>
-                Try Again
-              </button>
-            </div>
-          )}
-        >
-          <Suspense
-            fallback={<div className="text-center mt-4">Loading...</div>}
-          >
-            <SiteList sites={sites} user={user} />
+        <SiteList sites={sites} user={user} />
 
-            <PageNavigator
-              onNext={handleNext}
-              onPrev={handlePrev}
-              currPage={Number(page || 1)}
-              totalPages={Math.ceil(sites.totalCount / SITE_PAGE_SIZE)}
-            />
-          </Suspense>
-        </ErrorBoundary>
+        <PageNavigator
+          onNext={handleNext}
+          onPrev={handlePrev}
+          currPage={Number(page || 1)}
+          totalPages={Math.ceil(sites.totalCount / SITE_PAGE_SIZE)}
+        />
       </SectionContent>
     </Section>
   );

@@ -14,7 +14,8 @@ import {
   editFeedback,
 } from "@/lib/fetchers/feedback";
 
-import { queryKeys } from "@/lib/react-query/queryKeys";
+import { currentSessionScope } from "@/lib/react-query/session";
+import { refreshFeedbackCaches } from "./cache";
 import { Feedback } from "@/types/feedback";
 
 import {
@@ -33,87 +34,70 @@ export type FeedbackMutationAction =
 
 export function useFeedbackMutation(
   action: "onCreate"
-): UseMutationResult<Feedback | null, Error, FeedbackAddFormData>;
+): UseMutationResult<Feedback | null, Error, FeedbackAddFormData, string | null>;
 
 export function useFeedbackMutation(
   action: "onUpdate"
-): UseMutationResult<Feedback | null, Error, FeedbackUpdateFormData>;
+): UseMutationResult<Feedback | null, Error, FeedbackUpdateFormData, string | null>;
 
 export function useFeedbackMutation(
   action: "onDelete"
-): UseMutationResult<Feedback | null, Error, string>;
+): UseMutationResult<Feedback | null, Error, string, string | null>;
 
 export function useFeedbackMutation(action: FeedbackMutationAction) {
   const queryClient = useQueryClient();
   const router = useRouter();
 
-  const invalidateFeedbackList = () =>
-    queryClient.invalidateQueries({
-      queryKey: queryKeys.feedback.lists.root(),
-      exact: false,
-    });
+  const captureScope = () => currentSessionScope(queryClient);
+  const scopeForRefresh = (startedIn: string | null) =>
+    startedIn === captureScope() ? startedIn : null;
 
-  const createMutation = useMutation<
-    Feedback | null,
-    Error,
-    FeedbackAddFormData
-  >({
+  const createMutation = useMutation({
     mutationFn: addFeedback,
-    onSuccess: async (newFeedback) => {
-      if (newFeedback === null) return;
+    onMutate: captureScope,
+    onSuccess: (newFeedback, _, startedIn) => {
+      if (!newFeedback) return;
 
-      await invalidateFeedbackList();
-
+      void refreshFeedbackCaches(queryClient, scopeForRefresh(startedIn));
+      if (startedIn !== captureScope()) return;
       toast.success("Feedback Added!");
-
-      router.refresh();
       router.push(`/sites/${newFeedback.site_id}/feedback`);
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, _, startedIn) => {
+      if (startedIn === captureScope()) toast.error(error.message);
+    },
   });
 
-  const updateMutation = useMutation<
-    Feedback | null,
-    Error,
-    FeedbackUpdateFormData
-  >({
+  const updateMutation = useMutation({
     mutationFn: editFeedback,
-    onSuccess: (updatedFeedback) => {
+    onMutate: captureScope,
+    onSuccess: (updatedFeedback, _, startedIn) => {
       if (!updatedFeedback) return;
 
-      queryClient.setQueryData<Feedback[]>(
-        queryKeys.feedback.lists.root(),
-        (old = []) =>
-          old.map((prev) =>
-            prev.feedback_id === updatedFeedback.feedback_id
-              ? updatedFeedback
-              : prev
-          )
-      );
-
-      queryClient.setQueryData<Feedback>(
-        queryKeys.feedback.detail(updatedFeedback.feedback_id),
-        updatedFeedback
-      );
-
-      toast.success("Feedback updated!");
-      invalidateFeedbackList();
+      void refreshFeedbackCaches(queryClient, scopeForRefresh(startedIn), {
+        feedbackId: updatedFeedback.feedback_id,
+        siteId: updatedFeedback.site_id,
+      });
+      if (startedIn === captureScope()) toast.success("Feedback updated!");
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, _, startedIn) => {
+      if (startedIn === captureScope()) toast.error(error.message);
+    },
   });
 
-  const deleteMutation = useMutation<Feedback | null, Error, string>({
+  const deleteMutation = useMutation({
     mutationFn: deleteFeedback,
-
-    onSuccess: (_, id) => {
-      queryClient.setQueryData<Feedback[]>(
-        queryKeys.feedback.lists.root(),
-        (old = []) => old.filter((feedback) => feedback.feedback_id !== id)
-      );
-      toast.success("Feedback deleted!");
-      invalidateFeedbackList();
+    onMutate: captureScope,
+    onSuccess: (deletedFeedback, id, startedIn) => {
+      void refreshFeedbackCaches(queryClient, scopeForRefresh(startedIn), {
+        feedbackId: id,
+        siteId: deletedFeedback?.site_id,
+      });
+      if (startedIn === captureScope()) toast.success("Feedback deleted!");
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, _, startedIn) => {
+      if (startedIn === captureScope()) toast.error(error.message);
+    },
   });
 
   switch (action) {
