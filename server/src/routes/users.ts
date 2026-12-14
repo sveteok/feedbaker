@@ -31,7 +31,7 @@ router.get(
     });
 
     const sites = await getUsersPaginated(parsed);
-    res.status(200).json(sites);
+    res.set("Cache-Control", "private, no-store").status(200).json(sites);
   })
 );
 

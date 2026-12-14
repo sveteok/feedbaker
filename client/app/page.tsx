@@ -8,9 +8,9 @@ export default function MainPage() {
       <Section className="p-4 gap-4 grid grid-cols-3" promo>
         <div className="p-4 items-start col-span-2">
           <h1 className="text-2xl font-bold text-left">
-            Gather User Feedback2
+            Gather User Feedback
             <br />
-            That Matter
+            That Matters
           </h1>
           <p>
             Simple, powerful feedback management for your website and apps.

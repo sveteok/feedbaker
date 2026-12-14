@@ -4,7 +4,7 @@ import { getSiteServer, getSitesServer } from "@/lib/fetchers/sites";
 import { SearchUiQueryProps } from "@/validations/sites";
 
 export async function prefetchSiteQuery(client: QueryClient, site_id: string) {
-  await client.prefetchQuery({
+  await client.fetchQuery({
     queryKey: queryKeys.sites.detail(site_id),
     queryFn: () => getSiteServer(site_id),
   });
@@ -14,7 +14,7 @@ export async function prefetchSitesQuery(
   client: QueryClient,
   query: SearchUiQueryProps
 ) {
-  await client.prefetchQuery({
+  await client.fetchQuery({
     queryKey: queryKeys.sites.lists.filtered(query),
     queryFn: () => getSitesServer(query),
   });

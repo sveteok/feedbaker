@@ -8,7 +8,7 @@ import {
 import { restrictedCors } from "../middleware/cors";
 import { AuthenticateRequest } from "../types/users";
 import { asyncHandler } from "../utils/asyncHandler";
-import { FeedbackNotFoundError, ForbiddenError } from "../constants/errors";
+import { FeedbackNotFoundError, ForbiddenError, SiteNotFoundError } from "../constants/errors";
 import { createRateLimiter } from "../middleware/rateLimit";
 
 import {
@@ -30,6 +30,7 @@ import {
   getFeedbackSummarizeInProgress,
   updateFeedback,
 } from "../models/feedback";
+import { findSiteById } from "../models/sites";
 import { summarizeFeedback } from "../models/summarizeFeedback";
 
 const router = express.Router();
@@ -61,7 +62,7 @@ router.get(
     });
 
     const feedbacks = await getFeedbackPaginated(parsed);
-    res.status(200).json(feedbacks);
+    res.set("Cache-Control", "private, no-store").status(200).json(feedbacks);
   })
 );
 
@@ -78,6 +79,12 @@ router.post(
       owner_id: req.user && req.user.user_id,
     });
 
+    const site = await findSiteById(parsed.site_id);
+    if (!site) throw new SiteNotFoundError(parsed.site_id);
+    if (!req.user?.is_admin && req.user?.user_id !== site.owner_id) {
+      throw new ForbiddenError();
+    }
+
     const feedbackSummarizeInProgress = await getFeedbackSummarizeInProgress(
       parsed.site_id
     );
@@ -88,7 +95,7 @@ router.post(
     }
     const feedbackSummarize = await createFeedbackSummarize(parsed.site_id);
     const feedback = await getFeedbackBody(parsed);
-    summarizeFeedback(feedback, parsed.site_id);
+    void summarizeFeedback(feedback, parsed.site_id, feedbackSummarize.id);
     res.status(200).json(feedbackSummarize);
   })
 );
@@ -111,7 +118,7 @@ router.get(
       throw new ForbiddenError();
     }
 
-    res.status(200).json(feedback);
+    res.set("Cache-Control", "private, no-store").status(200).json(feedback);
   })
 );
 

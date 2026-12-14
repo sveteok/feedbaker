@@ -169,5 +169,9 @@ export const createTables = async () => {
     CONSTRAINT unique_site_summary UNIQUE (site_id)
   );`;
   await executeQuery(feedbackSummaryTableQuery);
+  // NULL identifies legacy summaries whose source visibility cannot be verified.
+  await executeQuery(
+    'ALTER TABLE feedback_summary ADD COLUMN IF NOT EXISTS public_source_ids UUID[]'
+  );
   console.log("feedback_summary table initialized");
 };

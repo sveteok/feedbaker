@@ -78,9 +78,18 @@ export const findSiteById = async (id: string) => {
                   f.summary,
                   f.started_on as summary_started_on,
                   f.updated_on as summary_updated_on,
-                  f.error as summary_error
+                  CASE WHEN f.error IS NOT NULL THEN 'Failed to generate summary.' END as summary_error
                   FROM sites s
                   LEFT JOIN feedback_summary f ON s.site_id = f.site_id
+                    AND f.public_source_ids IS NOT NULL
+                    AND NOT EXISTS (
+                      SELECT 1 FROM unnest(f.public_source_ids) AS source(feedback_id)
+                      WHERE NOT EXISTS (
+                        SELECT 1 FROM feedback visible
+                        WHERE visible.feedback_id = source.feedback_id
+                          AND visible.site_id = s.site_id AND visible.public IS TRUE
+                      )
+                    )
                   WHERE s.site_id=$1::uuid`;
   const parameters = [id];
 

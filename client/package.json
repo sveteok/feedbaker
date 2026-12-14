@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build --webpack",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test:cache": "pnpm --filter @feedbaker/server exec vitest run --config vitest.client.config.ts",
+    "test:browser": "API_URL=http://127.0.0.1:3301 NEXT_PUBLIC_ORIGIN=http://127.0.0.1:3300 NEXT_PUBLIC_GOOGLE_CLIENT_ID=smoke-test.apps.googleusercontent.com pnpm run build && node --experimental-websocket --test tests/auth-cold-start.test.mjs"
   },
   "dependencies": {
     "@react-oauth/google": "^0.12.2",

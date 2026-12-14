@@ -1,20 +1,10 @@
 import { notFound } from "next/navigation";
-import {
-  HydrationBoundary,
-  dehydrate,
-  QueryClient,
-} from "@tanstack/react-query";
 
-import { Site } from "@/types/sites";
 import { siteGetByIdSchema } from "@/validations/sites";
-import { queryKeys } from "@/lib/react-query/queryKeys";
-import { prefetchSiteQuery } from "@/features/sites/prefetchQuery";
-
+import { getSiteServer } from "@/lib/fetchers/sites/sites.server";
 import FeedbackMainPage from "@/components/feedback/FeedbackMainPage";
 import SiteCard from "@/components/sites/SiteCard";
 import { Section, SectionContent } from "@/components/Ui";
-import { prefetchFeedbackQuery } from "@/features/feedback/prefetchQuery";
-import { getUser } from "@/lib/providers/auth";
 
 export default async function SiteDetailsPage({
   params,
@@ -25,40 +15,30 @@ export default async function SiteDetailsPage({
 }) {
   const { site_id } = await params;
   const resolvedSearchParams = await searchParams;
-
   const result = siteGetByIdSchema.safeParse({ site_id });
   if (!result.success) notFound();
 
-  const user = await getUser();
-  const queryClient = new QueryClient();
-
-  const page = Number(resolvedSearchParams?.page ?? 1);
-  const search = resolvedSearchParams?.search ?? "";
-
-  await Promise.all([
-    await prefetchSiteQuery(queryClient, site_id),
-    await prefetchFeedbackQuery(queryClient, { page, search, site_id }),
-  ]);
-
-  const site = queryClient.getQueryData<Site | null>(
-    queryKeys.sites.detail(site_id)
-  );
+  const site = await getSiteServer(result.data.site_id);
+  if (!site) notFound();
 
   return (
-    <HydrationBoundary state={dehydrate(queryClient)}>
-      {site && (
-        <Section>
-          <SectionContent>
-            <SiteCard site={site} user={user} />
-          </SectionContent>
-
-          <FeedbackMainPage
-            site={site}
-            initialPage={page}
-            initialSearch={search}
-          />
-        </Section>
-      )}
-    </HydrationBoundary>
+    <Section>
+      <SectionContent>
+        <SiteCard site={site} user={null} />
+      </SectionContent>
+      <FeedbackMainPage
+        site={{
+          site_id: site.site_id,
+          owner_id: site.owner_id,
+          name: site.name,
+          url: site.url,
+          description: site.description,
+          created_on: site.created_on,
+          updated_on: site.updated_on,
+        }}
+        initialPage={Number(resolvedSearchParams?.page ?? 1)}
+        initialSearch={resolvedSearchParams?.search ?? ""}
+      />
+    </Section>
   );
 }

@@ -1,3 +1,6 @@
+import { Suspense } from "react";
+import { Loading } from "@/components/Loading";
+import { AuthGate } from "@/components/AuthGate";
 import { getUser } from "@/lib/providers/auth";
 import { redirect } from "next/navigation";
 
@@ -8,9 +11,13 @@ export default async function UsersLayout({
 }) {
   const user = await getUser();
 
-  if (user === null || user.is_admin === false) {
+  if (user === null || user.is_admin !== true) {
     redirect("/"); //unauthorized
   }
 
-  return <>{children}</>;
+  return (
+    <AuthGate admin userId={user.user_id} redirectTo="/">
+      <Suspense fallback={<Loading />}>{children}</Suspense>
+    </AuthGate>
+  );
 }

@@ -22,6 +22,7 @@ export interface PaginatedFeedback {
 }
 
 export type FeedbackSummarize = {
+  id: string;
   site_id: string;
   summary?: string | null;
   error?: string | null;

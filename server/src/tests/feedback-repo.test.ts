@@ -1,8 +1,11 @@
 import { describe, it, expect, beforeAll, beforeEach } from "vitest";
-import { createSite } from "../models/sites";
+import { createSite, findSiteById } from "../models/sites";
 import { createTables, executeQuery } from "../models/db";
 import {
   createFeedback,
+  createFeedbackSummarize,
+  getFeedbackBody,
+  updateFeedbackSummarize,
   deleteFeedback,
   findFeedbackById,
   updateFeedback,
@@ -69,6 +72,51 @@ describe("Feedback Repository", () => {
 
     expect(updated.comment).toBe("Thanks for your opinion!");
     expect(updated.public).toBe(false);
+  });
+
+  it("hides legacy summaries and checks that every verified source is still public", async () => {
+    const source = await createFeedback({
+      site_id: siteId,
+      author: "Visitor",
+      body: "Public source",
+    });
+    const details = { site_id: siteId, is_admin: false, owner_id: userId };
+
+    await executeQuery(
+      "INSERT INTO feedback_summary (site_id, summary) VALUES ($1, 'Legacy text')",
+      [siteId]
+    );
+    expect((await findSiteById(siteId))?.summary).toBeNull();
+
+    const generation = await createFeedbackSummarize(siteId);
+    expect(await getFeedbackBody(details)).toHaveLength(1);
+    await updateFeedbackSummarize(
+      { site_id: siteId, summary: "Source summary" },
+      generation.id,
+      [source.feedback_id]
+    );
+    expect((await findSiteById(siteId))?.summary).toBe("Source summary");
+
+    await updateFeedback({ feedback_id: source.feedback_id, comment: "", public: false });
+    expect(await getFeedbackBody(details)).toEqual([]);
+    expect((await findSiteById(siteId))?.summary).toBeNull();
+
+    await updateFeedback({ feedback_id: source.feedback_id, comment: "", public: true });
+    expect((await findSiteById(siteId))?.summary).toBe("Source summary");
+    await deleteFeedback({ site_id: siteId, feedback_id: source.feedback_id });
+    expect((await findSiteById(siteId))?.summary).toBeNull();
+  });
+
+  it("ignores an older AI response after a newer generation starts", async () => {
+    const older = await createFeedbackSummarize(siteId);
+    const latest = await createFeedbackSummarize(siteId);
+    expect(await updateFeedbackSummarize(
+      { site_id: siteId, summary: "Old response" },
+      older.id,
+      []
+    )).toBeNull();
+    await updateFeedbackSummarize({ site_id: siteId, summary: "New response" }, latest.id, []);
+    expect((await findSiteById(siteId))?.summary).toBe("New response");
   });
 
   it("deletes feedback", async () => {

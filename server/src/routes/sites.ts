@@ -49,7 +49,7 @@ router.get(
     });
 
     const sites = await getSitesPaginated(parsed);
-    res.status(200).json(sites);
+    res.set("Cache-Control", "private, no-store").status(200).json(sites);
   })
 );
 
@@ -64,7 +64,7 @@ router.get(
       throw new SiteNotFoundError(parsed.site_id);
     }
 
-    res.status(200).json(site);
+    res.set("Cache-Control", "no-store").status(200).json(site);
   })
 );
 

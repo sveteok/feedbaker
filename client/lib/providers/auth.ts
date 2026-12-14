@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { cookies } from "next/headers";
 import jwt from "jsonwebtoken";
 import { UserPayload } from "@/types/users";
@@ -14,7 +15,7 @@ export type UserProfile = {
   user: UserPayload;
 };
 
-export async function getUser(): Promise<UserPayload | null> {
+export const getUser = cache(async (): Promise<UserPayload | null> => {
   const cookieStore = await cookies();
   const token = cookieStore.get(COOKIE_NAME)?.value;
   if (!token || !JWT_SECRET) return null;
@@ -25,4 +26,4 @@ export async function getUser(): Promise<UserPayload | null> {
   } catch {
     return null;
   }
-}
+});

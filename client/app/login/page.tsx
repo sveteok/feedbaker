@@ -19,7 +19,7 @@ export default function LoginPage() {
         toast.error("Google Sign-In failed: No credential received");
         return;
       }
-      createMutation.mutate(credentialResponse?.credential);
+      if (!createMutation.isPending) createMutation.mutate(credentialResponse.credential);
     } catch (error) {
       console.error("Google Sign-In error:", error);
       toast.error("Google Sign-In failed");

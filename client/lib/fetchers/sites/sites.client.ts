@@ -9,14 +9,16 @@ import {
 } from "@/validations/sites";
 import { absoluteURL } from "@/config/env";
 import { PaginatedSites, Site } from "@/types/sites";
-import { SITE_PAGE_SIZE } from "@/config/constants";
+import { API_REQUEST_TIMEOUT_MS, SITE_PAGE_SIZE } from "@/config/constants";
 import { getAxiosErrorMessage } from "@/lib/utils/errors";
 import { getCsrfHeaders } from "@/lib/fetchers/csrf.client";
 
 const baseURL = `${absoluteURL}/api/sites`;
 
 export const getSites = async (
-  searchUiQuery: SearchUiQueryProps
+  searchUiQuery: SearchUiQueryProps,
+  withCredentials = false,
+  signal?: AbortSignal
 ): Promise<PaginatedSites> => {
   try {
     const { page = 1, search = "", owner_id = "" } = searchUiQuery;
@@ -31,7 +33,10 @@ export const getSites = async (
     const response = await axios.get(baseURL, {
       headers: { "Cache-Control": "no-cache, no-store, must-revalidate" },
       params: searchRestQuery,
-      withCredentials: true,
+      adapter: "fetch",
+      signal,
+      withCredentials,
+      timeout: API_REQUEST_TIMEOUT_MS,
     });
 
     const result = paginatedSitesSchema.safeParse(response.data);
@@ -48,9 +53,13 @@ export const getSites = async (
   }
 };
 
-export const getSite = async (id: string): Promise<Site | null> => {
+export const getSite = async (id: string, signal?: AbortSignal): Promise<Site | null> => {
   try {
     const response = await axios.get(`${baseURL}/${id}`, {
+      adapter: "fetch",
+      withCredentials: false,
+      signal,
+      timeout: API_REQUEST_TIMEOUT_MS,
       headers: { "Cache-Control": "no-cache, no-store, must-revalidate" },
     });
 
@@ -64,7 +73,6 @@ export const getSite = async (id: string): Promise<Site | null> => {
     if (axios.isAxiosError(error) && error.response?.status === 404) {
       return null;
     }
-    console.error("getSite error:", error);
     throw new Error(getAxiosErrorMessage(error));
   }
 };
@@ -78,6 +86,7 @@ export const editSite = async (site: Site): Promise<Site | null> => {
       {
         headers: csrfHeaders,
         withCredentials: true,
+        timeout: API_REQUEST_TIMEOUT_MS,
       }
     );
 
@@ -100,6 +109,7 @@ export const deleteSite = async (id: string): Promise<Site | null> => {
     const response: AxiosResponse = await axios.delete(`${baseURL}/${id}`, {
       headers: csrfHeaders,
       withCredentials: true,
+      timeout: API_REQUEST_TIMEOUT_MS,
     });
 
     const result = siteSchema.safeParse(response.data);
@@ -122,6 +132,7 @@ export const addSite = async (
     const response = await axios.post<Site>(baseURL, content, {
       headers: csrfHeaders,
       withCredentials: true,
+      timeout: API_REQUEST_TIMEOUT_MS,
     });
 
     const result = siteSchema.safeParse(response.data);
