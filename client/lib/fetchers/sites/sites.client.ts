@@ -10,7 +10,7 @@ import {
 import { absoluteURL } from "@/config/env";
 import { PaginatedSites, Site } from "@/types/sites";
 import { API_REQUEST_TIMEOUT_MS, SITE_PAGE_SIZE } from "@/config/constants";
-import { getAxiosErrorMessage } from "@/lib/utils/errors";
+import { ApiRequestError } from "@/lib/utils/errors";
 import { getCsrfHeaders } from "@/lib/fetchers/csrf.client";
 
 const baseURL = `${absoluteURL}/api/sites`;
@@ -48,8 +48,7 @@ export const getSites = async (
 
     return result.data;
   } catch (error: unknown) {
-    console.error("getSites error:", error);
-    throw new Error(getAxiosErrorMessage(error));
+    throw new ApiRequestError(error);
   }
 };
 
@@ -73,7 +72,7 @@ export const getSite = async (id: string, signal?: AbortSignal): Promise<Site | 
     if (axios.isAxiosError(error) && error.response?.status === 404) {
       return null;
     }
-    throw new Error(getAxiosErrorMessage(error));
+    throw new ApiRequestError(error);
   }
 };
 
@@ -98,8 +97,7 @@ export const editSite = async (site: Site): Promise<Site | null> => {
 
     return result.data;
   } catch (error: unknown) {
-    console.error(error);
-    throw new Error(getAxiosErrorMessage(error));
+    throw new ApiRequestError(error);
   }
 };
 
@@ -119,8 +117,7 @@ export const deleteSite = async (id: string): Promise<Site | null> => {
     }
     return result.data;
   } catch (error: unknown) {
-    console.error(error);
-    throw new Error(getAxiosErrorMessage(error));
+    throw new ApiRequestError(error);
   }
 };
 
@@ -143,6 +140,6 @@ export const addSite = async (
 
     return result.data;
   } catch (err) {
-    throw new Error(getAxiosErrorMessage(err));
+    throw new ApiRequestError(err);
   }
 };

@@ -11,6 +11,8 @@ export const userSchema = baseUserSchema.extend({
   user_id: z.uuid(),
 });
 
+export const profileSchema = userSchema.extend({ exp: z.number().optional() });
+
 export const authenticatedUserSchema = z.object({
   message: z.string(),
   userPayload: userSchema,

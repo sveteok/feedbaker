@@ -1,12 +1,13 @@
 import axios, { AxiosResponse } from "axios";
-import { z } from "zod";
-import { getAxiosErrorMessage } from "@/lib/utils/errors";
+import type { z } from "zod";
+import { ApiRequestError } from "@/lib/utils/errors";
 import { getCsrfHeaders } from "@/lib/fetchers/csrf.client";
 
 import { PaginatedUsers, UserPayload } from "@/types/users";
 import {
   authenticatedUserSchema,
   paginatedUsersSchema,
+  profileSchema,
   SearchuserQueryProps,
   SearchUserUiQueryProps,
   userSchema,
@@ -15,7 +16,6 @@ import { absoluteURL } from "@/config/env";
 import { API_REQUEST_TIMEOUT_MS, SITE_PAGE_SIZE } from "@/config/constants";
 const baseURL = `${absoluteURL}/api/users`;
 
-const profileSchema = userSchema.extend({ exp: z.number().optional() });
 export type SessionUser = z.infer<typeof profileSchema>;
 
 export const fetchProfile = async (
@@ -107,8 +107,7 @@ export const deleteUser = async (id: string): Promise<UserPayload | null> => {
     }
     return result.data;
   } catch (error: unknown) {
-    console.error(getAxiosErrorMessage(error));
-    throw new Error(getAxiosErrorMessage(error));
+    throw new ApiRequestError(error);
   }
 };
 
@@ -144,7 +143,6 @@ export const getSiteUsers = async (
 
     return result.data;
   } catch (error: unknown) {
-    console.error("getSites error:", error);
-    throw new Error(getAxiosErrorMessage(error));
+    throw new ApiRequestError(error);
   }
 };

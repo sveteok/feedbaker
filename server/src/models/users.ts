@@ -9,7 +9,7 @@ export const findUserById = async (id: string) => {
                     name,
                     email,
                     picture,
-                    is_admin
+                    is_admin IS TRUE AS is_admin
                   FROM users WHERE user_id=$1::uuid`;
   const parameters = [id];
 
@@ -28,7 +28,6 @@ export const findOrCreateUser = async (
       email = EXCLUDED.email,
       name = EXCLUDED.name,
       picture = EXCLUDED.picture,
-      is_admin = EXCLUDED.is_admin,
       updated_on = now()
     RETURNING *;
   `;
@@ -45,9 +44,12 @@ export const findOrCreateUser = async (
   return result.rows[0];
 };
 
-export const deleteUser = async (id: string) => {
-  const query = `DELETE FROM users WHERE user_id = $1::uuid RETURNING *`;
-  const parameters = [id];
+export const deleteUser = async (id: string, actorId?: string) => {
+  const authorize = actorId ? `AND (user_id = $2::uuid OR EXISTS (
+    SELECT 1 FROM users actor WHERE actor.user_id = $2::uuid AND actor.is_admin IS TRUE FOR SHARE
+  ))` : "";
+  const query = `DELETE FROM users WHERE user_id = $1::uuid ${authorize} RETURNING *`;
+  const parameters = actorId ? [id, actorId] : [id];
   const result = await executeQuery(query, parameters);
   return result.rows[0] as User | null;
 };

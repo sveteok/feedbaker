@@ -15,7 +15,7 @@ export type UserPayload = {
 };
 
 export interface AuthenticateRequest extends Request {
-  user?: UserPayload;
+  user?: UserPayload & { exp: number };
 }
 export interface PaginatedUsers {
   users: UserPayload[];

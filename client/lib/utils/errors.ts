@@ -6,3 +6,12 @@ export function getAxiosErrorMessage(err: unknown): string {
   }
   return "Unexpected error";
 }
+
+export class ApiRequestError extends Error {
+  readonly status?: number;
+
+  constructor(error: unknown) {
+    super(getAxiosErrorMessage(error));
+    this.status = axios.isAxiosError(error) ? error.response?.status : undefined;
+  }
+}

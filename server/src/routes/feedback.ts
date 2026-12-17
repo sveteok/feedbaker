@@ -1,7 +1,7 @@
 import express from "express";
 
 import {
-  authenticateOwnerOrAdmin,
+  requireAuth,
   optionalAuth,
   verifyCsrfToken,
 } from "../middleware/auth";
@@ -69,7 +69,7 @@ router.get(
 router.post(
   "/summarize",
   restrictedCors,
-  authenticateOwnerOrAdmin,
+  requireAuth,
   verifyCsrfToken,
   summarizeFeedbackRateLimit,
   asyncHandler(async (req: AuthenticateRequest, res: express.Response) => {
@@ -93,7 +93,8 @@ router.post(
       res.status(200).json(feedbackSummarizeInProgress);
       return;
     }
-    const feedbackSummarize = await createFeedbackSummarize(parsed.site_id);
+    const feedbackSummarize = await createFeedbackSummarize(parsed.site_id, req.user!.user_id);
+    if (!feedbackSummarize) throw new ForbiddenError();
     const feedback = await getFeedbackBody(parsed);
     void summarizeFeedback(feedback, parsed.site_id, feedbackSummarize.id);
     res.status(200).json(feedbackSummarize);
@@ -135,7 +136,7 @@ router.post(
 router.put(
   "/:feedback_id",
   restrictedCors,
-  authenticateOwnerOrAdmin,
+  requireAuth,
   verifyCsrfToken,
   asyncHandler(async (req: AuthenticateRequest, res: express.Response) => {
     const { feedback_id } = req.params;
@@ -156,7 +157,8 @@ router.put(
 
     if (!isOwnerOrAdmin) throw new ForbiddenError();
 
-    const updatedFeedback = await updateFeedback(result);
+    const updatedFeedback = await updateFeedback(result, req.user!.user_id);
+    if (!updatedFeedback) throw new ForbiddenError();
     res.status(200).json(updatedFeedback);
   })
 );
@@ -164,7 +166,7 @@ router.put(
 router.delete(
   "/:feedback_id",
   restrictedCors,
-  authenticateOwnerOrAdmin,
+  requireAuth,
   verifyCsrfToken,
   asyncHandler(async (req: AuthenticateRequest, res: express.Response) => {
     const parsed = feedbackGetByIdSchema.parse(req.params);
@@ -181,10 +183,9 @@ router.delete(
     const deletedFeedback = await deleteFeedback({
       feedback_id: feedbackDetail.feedback_id,
       site_id: feedbackDetail.site_id,
-    });
+    }, req.user!.user_id);
 
-    if (!deletedFeedback)
-      throw new FeedbackNotFoundError(feedbackDetail.feedback_id);
+    if (!deletedFeedback) throw new ForbiddenError();
 
     res.status(200).json(deletedFeedback);
   })

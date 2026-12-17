@@ -1,3 +1,4 @@
+import { currentSiteOwnerOrAdmin } from "./permissions";
 import { executeQuery, QueryBuilder } from "./db";
 import {
   FeedbackUpdateFormData,
@@ -120,24 +121,29 @@ export const createFeedback = async ({
 };
 
 export const updateFeedback = async (
-  data: FeedbackUpdateFormData
-): Promise<Feedback> => {
+  data: FeedbackUpdateFormData,
+  actorId?: string
+): Promise<Feedback | null> => {
+  const authorize = actorId ? `AND ${currentSiteOwnerOrAdmin("$4", "feedback.site_id")}` : "";
   const query = `UPDATE feedback SET comment=$1::text, updated_on=now(), public=$2::boolean
-                  WHERE feedback_id=$3::uuid
+                  WHERE feedback_id=$3::uuid ${authorize}
                   RETURNING *`;
   const parameters = [data.comment, data.public, data.feedback_id];
+  if (actorId) parameters.push(actorId);
   const result = await executeQuery(query, parameters);
-  return result.rows[0] as Feedback;
+  return (result.rows[0] as Feedback | undefined) ?? null;
 };
 
 export const deleteFeedback = async ({
   feedback_id,
   site_id,
-}: FeedbackDeleteFormData): Promise<Feedback | null> => {
+}: FeedbackDeleteFormData, actorId?: string): Promise<Feedback | null> => {
+  const authorize = actorId ? `AND ${currentSiteOwnerOrAdmin("$3", "feedback.site_id")}` : "";
   const query = `DELETE FROM feedback 
-                    WHERE feedback_id=$1::uuid AND site_id=$2::uuid 
+                    WHERE feedback_id=$1::uuid AND site_id=$2::uuid ${authorize}
                     RETURNING *`;
   const parameters = [feedback_id, site_id];
+  if (actorId) parameters.push(actorId);
   const result = await executeQuery(query, parameters);
 
   return result.rows.length > 0 ? (result.rows[0] as Feedback) : null;
@@ -195,17 +201,19 @@ export const getFeedbackBody = async (
 };
 
 export const createFeedbackSummarize = async (
-  site_id: string
-): Promise<FeedbackSummarize> => {
+  site_id: string,
+  actorId?: string
+): Promise<FeedbackSummarize | null> => {
+  const authorize = actorId ? `WHERE ${currentSiteOwnerOrAdmin("$2", "$1::uuid")}` : "";
   const query = `INSERT INTO feedback_summary (site_id, started_on, public_source_ids)
-                  VALUES ($1::uuid, now(), ARRAY[]::uuid[])
+                  SELECT $1::uuid, now(), ARRAY[]::uuid[] ${authorize}
                   ON CONFLICT (site_id)
                     DO UPDATE SET id = gen_random_uuid(), started_on = now(),
                       summary = NULL, updated_on = NULL, error = NULL,
                       public_source_ids = ARRAY[]::uuid[]
                   RETURNING id, site_id, started_on, updated_on;`;
-  const result = await executeQuery(query, [site_id]);
-  return result.rows[0] as FeedbackSummarize;
+  const result = await executeQuery(query, actorId ? [site_id, actorId] : [site_id]);
+  return (result.rows[0] as FeedbackSummarize | undefined) ?? null;
 };
 
 export const updateFeedbackSummarize = async (

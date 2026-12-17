@@ -2,7 +2,7 @@ import express from "express";
 import { DatabaseError } from "pg";
 
 import {
-  authenticateOwnerOrAdmin,
+  requireAuth,
   optionalAuth,
   verifyCsrfToken,
 } from "../middleware/auth";
@@ -71,7 +71,7 @@ router.get(
 router.post(
   "/",
   restrictedCors,
-  authenticateOwnerOrAdmin,
+  requireAuth,
   verifyCsrfToken,
   asyncHandler(async (req: AuthenticateRequest, res: express.Response) => {
     const owner_id = req.user!.user_id;
@@ -93,7 +93,7 @@ router.post(
 router.put(
   "/:site_id",
   restrictedCors,
-  authenticateOwnerOrAdmin,
+  requireAuth,
   verifyCsrfToken,
   asyncHandler(async (req: AuthenticateRequest, res: express.Response) => {
     const parsed = siteUpdateInputSchema.parse({
@@ -110,8 +110,8 @@ router.put(
 
     if (!isOwnerOrAdmin) throw new ForbiddenError();
 
-    const updatedSite = await updateSite(parsed);
-    if (!updatedSite) throw new SiteNotFoundError(parsed.site_id);
+    const updatedSite = await updateSite(parsed, req.user!.user_id);
+    if (!updatedSite) throw new ForbiddenError();
 
     res.status(200).send(updatedSite);
   })
@@ -120,7 +120,7 @@ router.put(
 router.delete(
   "/:site_id",
   restrictedCors,
-  authenticateOwnerOrAdmin,
+  requireAuth,
   verifyCsrfToken,
   asyncHandler(async (req: AuthenticateRequest, res: express.Response) => {
     const parsed = siteGetByIdSchema.parse(req.params);
@@ -134,9 +134,9 @@ router.delete(
 
     if (!isOwnerOrAdmin) throw new ForbiddenError();
 
-    const deletedSite = await deleteSite(parsed.site_id);
+    const deletedSite = await deleteSite(parsed.site_id, req.user!.user_id);
 
-    if (!deletedSite) throw new SiteNotFoundError(parsed.site_id);
+    if (!deletedSite) throw new ForbiddenError();
 
     res.status(200).send(deletedSite);
   })

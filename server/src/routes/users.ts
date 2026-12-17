@@ -1,7 +1,7 @@
 import express from "express";
 
 import {
-  authenticateOwnerOrAdmin,
+  requireAuth,
   verifyCsrfToken,
 } from "../middleware/auth";
 import { restrictedCors } from "../middleware/cors";
@@ -18,7 +18,7 @@ const router = express.Router();
 router.get(
   "/",
   restrictedCors,
-  authenticateOwnerOrAdmin,
+  requireAuth,
   asyncHandler(async (req: AuthenticateRequest, res: express.Response) => {
     if (req.user?.is_admin !== true) {
       throw new ForbiddenError();
@@ -38,7 +38,7 @@ router.get(
 router.delete(
   "/:user_id",
   restrictedCors,
-  authenticateOwnerOrAdmin,
+  requireAuth,
   verifyCsrfToken,
   asyncHandler(async (req: AuthenticateRequest, res: express.Response) => {
     const parsed = userGetByIdSchema.parse(req.params);
@@ -52,9 +52,9 @@ router.delete(
 
     if (!isOwnerOrAdmin) throw new ForbiddenError();
 
-    const deletedSite = await deleteUser(parsed.user_id);
+    const deletedSite = await deleteUser(parsed.user_id, req.user!.user_id);
 
-    if (!deletedSite) throw new UserNotFoundError(parsed.user_id);
+    if (!deletedSite) throw new ForbiddenError();
 
     const COOKIE_NAME = process.env.COOKIE_NAME!;
     res.clearCookie(COOKIE_NAME, {

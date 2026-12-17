@@ -42,7 +42,7 @@ export default function FeedbackMainPage(props: FeedbackPageProps) {
 }
 
 function FeedbackContent({ site: initialSite, initialPage, initialSearch }: FeedbackPageProps) {
-  const { data: site = initialSite } = useQuery({
+  const { data: site = initialSite, isFetching: checkingSite, isError: siteUnavailable } = useQuery({
     queryKey: queryKeys.sites.detail(initialSite.site_id),
     queryFn: ({ signal }) => getSite(initialSite.site_id, signal),
     placeholderData: initialSite,
@@ -92,7 +92,7 @@ function FeedbackContent({ site: initialSite, initialPage, initialSearch }: Feed
     updateParams({ page: 0, search: value });
   };
 
-  const canUpdate = site && user && (user.user_id === site.owner_id || user.is_admin);
+  const canUpdate = site && user && (user.is_admin || (!checkingSite && !siteUnavailable && user.user_id === site.owner_id));
   const summarizeTimeoutMs = 5 * 60 * 1000;
   const [currentTime, setCurrentTime] = useState(0);
 

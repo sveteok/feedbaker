@@ -42,12 +42,29 @@ async function startApi(t) {
       body, author: "Visitor", public: isPublic, created_on: date, updated_on: date };
   }
 
-  const api = { reads: [], failSite: false, injectPrivate: false, holdAdmin: false, releaseAdmin: null };
+  const api = { reads: [], failSite: false, injectPrivate: false, demoted: false, holdAdmin: false, releaseAdmin: null };
   const server = createServer((request, response) => {
     const { pathname } = new URL(request.url, origin);
     const cookie = request.headers.cookie;
     api.reads.push({ pathname, cookie });
 
+    const token = cookie?.match(new RegExp(`(?:^|; )${cookieName}=([^;]+)`))?.[1];
+    let viewer;
+    try {
+      if (token) viewer = jwt.verify(token, secret);
+    } catch {
+      // Invalid cookies follow the anonymous API path.
+    }
+    if (viewer?.user_id === user.user_id && api.demoted) viewer.is_admin = false;
+
+    if (pathname === "/api/profile") {
+      return viewer ? json(response, 200, viewer) : json(response, 401, {});
+    }
+    if (pathname === "/api/users") {
+      const search = new URL(request.url, origin).searchParams.get("searchText");
+      if (!viewer?.is_admin || search === "resource-denied") return json(response, 403, {});
+      return json(response, 200, { users: [owner], totalCount: 1 });
+    }
     if (pathname === `/api/sites/${missingSite}`) return json(response, 404, {});
     if (pathname === `/api/sites/${siteId}`) {
       return api.failSite ? json(response, 500, {}) : json(response, 200, site);
@@ -56,9 +73,6 @@ async function startApi(t) {
       return json(response, 200, { sites: [{ ...site, feedback_count: 1 }], totalCount: 1 });
     }
     if (pathname === "/api/feedback") {
-      let viewer;
-      const token = cookie?.match(new RegExp(`(?:^|; )${cookieName}=([^;]+)`))?.[1];
-      if (token) viewer = jwt.verify(token, secret);
       if (viewer?.is_admin && api.holdAdmin) {
         api.releaseAdmin = () => json(response, 200, { feedback: [feedback("Late admin private", false)], totalCount: 1 });
         return;
@@ -211,7 +225,7 @@ test("public rendering and protected session states against an isolated API", { 
     "start", "-H", "127.0.0.1", "-p", "3300",
   ], {
     cwd: new URL("..", import.meta.url),
-    env: { ...process.env, HOSTNAME: "127.0.0.1", COOKIE_NAME: cookieName, JWT_SECRET: secret },
+    env: { ...process.env, HOSTNAME: "127.0.0.1", COOKIE_NAME: cookieName, API_URL: "http://127.0.0.1:3301", JWT_SECRET: secret },
     stdio: "inherit",
   });
   t.after(async () => {
@@ -320,6 +334,33 @@ test("public rendering and protected session states against an isolated API", { 
 
   const session = await signIn(user);
   await waitFor(() => browser.text('nav a[href="/users"]'), "admin navigation");
+
+  await browser.click('nav a[href="/users"]');
+  await waitFor(() => browser.evaluate('document.body.innerText.includes("owner@example.com")'), "admin list");
+
+  await browser.evaluate('history.pushState(null, "", "/users?search=resource-denied")');
+  await browser.fulfill(await browser.take(profilePath), 200, jwt.decode(session));
+  await waitFor(() => browser.text('p[role="alert"]'), "resource-specific denial");
+  assert.ok(await browser.text('nav a[href="/profile"]'));
+  assert.ok(await browser.text('nav a[href="/users"]'));
+  assert.equal(browser.requests.length, 0, "A persistent 403 only rechecks the profile once");
+
+  await browser.navigate("/users");
+  await browser.fulfill(await browser.take(profilePath), 200, jwt.decode(session));
+  await waitFor(() => browser.evaluate('document.body.innerText.includes("owner@example.com")'), "admin list before demotion");
+  api.demoted = true;
+  await browser.evaluate('history.pushState(null, "", "/users?search=demoted")');
+  await browser.fulfill(await browser.take(profilePath), 200, { ...jwt.decode(session), is_admin: false });
+  await waitFor(() => browser.evaluate('location.pathname === "/"'), "demoted admin redirected");
+  assert.equal(await browser.text('nav a[href="/users"]'), undefined);
+  assert.equal(await browser.evaluate('document.body.innerText.includes("owner@example.com")'), false);
+  assert.ok(await browser.text('nav a[href="/profile"]'));
+  const staleAdminPage = await fetch(`${origin}/users`, {
+    redirect: "manual", headers: { Cookie: `${cookieName}=${session}` },
+  });
+  assert.equal(staleAdminPage.status, 307);
+  assert.equal(staleAdminPage.headers.get("location"), "/");
+  api.demoted = false;
 
   const feedbackPath = `/sites/${siteId}/feedback`;
   api.injectPrivate = true;
