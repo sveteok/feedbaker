@@ -58,10 +58,15 @@ export const summarizeFeedback = async (
     body: string;
     feedback_id: string;
   }[],
-  site_id: string
+  site_id: string,
+  generationId: string
 ): Promise<void> => {
+  const sourceIds = feedback.map((row) => row.feedback_id);
+  const persist = (result: FeedbackSummarizeResult) =>
+    updateStatus(result, generationId, sourceIds);
+
   if (feedback.length === 0) {
-    await updateStatus({
+    await persist({
       site_id,
       summary: "No public feedback available yet.",
       error: null,
@@ -85,7 +90,7 @@ export const summarizeFeedback = async (
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    await updateStatus({
+    await persist({
       site_id,
       summary: null,
       error: "GEMINI_API_KEY is not configured.",
@@ -106,7 +111,7 @@ export const summarizeFeedback = async (
   try {
     const summary = await retryWithBackoff(aiCall, 4); // Retry up to 4 times
 
-    await updateStatus({
+    await persist({
       site_id,
       summary:
         summary?.trim() || "No summary could be generated from the feedback.",
@@ -117,18 +122,22 @@ export const summarizeFeedback = async (
     console.error("Failed to summarize feedback", error);
   }
 
-  await updateStatus({
+  await persist({
     site_id,
     summary: null,
     error: "Failed to generate summary.",
   });
 };
 
-export const updateStatus = async (summary_result: FeedbackSummarizeResult) => {
+const updateStatus = async (
+  summary_result: FeedbackSummarizeResult,
+  generationId: string,
+  sourceIds: string[]
+) => {
   try {
     const summaryParsed = feedbackSummarizeUpdateSchema.parse(summary_result);
 
-    await updateFeedbackSummarize(summaryParsed);
+    await updateFeedbackSummarize(summaryParsed, generationId, sourceIds);
   } catch (error) {
     console.error("Failed to persist feedback summary state", error);
   }

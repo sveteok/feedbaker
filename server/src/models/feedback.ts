@@ -146,7 +146,7 @@ export const deleteFeedback = async ({
 export const getFeedbackSummarizeInProgress = async (
   site_id: string
 ): Promise<FeedbackSummarize | null> => {
-  const query = `SELECT *
+  const query = `SELECT id, site_id, started_on, updated_on
                   FROM feedback_summary
                   WHERE site_id = $1
                     AND started_on > now() - interval '4 minutes';`;
@@ -197,38 +197,27 @@ export const getFeedbackBody = async (
 export const createFeedbackSummarize = async (
   site_id: string
 ): Promise<FeedbackSummarize> => {
-  const query = `INSERT INTO feedback_summary (site_id, started_on)
-                  VALUES($1::uuid, now())
-                  ON CONFLICT(site_id)
-                      DO UPDATE SET
-                          started_on = now()
-                  RETURNING *;`;
-  const parameters = [site_id];
-  const result = await executeQuery(query, parameters);
+  const query = `INSERT INTO feedback_summary (site_id, started_on, public_source_ids)
+                  VALUES ($1::uuid, now(), ARRAY[]::uuid[])
+                  ON CONFLICT (site_id)
+                    DO UPDATE SET id = gen_random_uuid(), started_on = now(),
+                      summary = NULL, updated_on = NULL, error = NULL,
+                      public_source_ids = ARRAY[]::uuid[]
+                  RETURNING id, site_id, started_on, updated_on;`;
+  const result = await executeQuery(query, [site_id]);
   return result.rows[0] as FeedbackSummarize;
 };
 
-export const updateFeedbackSummarize = async ({
-  site_id,
-  summary,
-  error,
-}: FeedbackSummarizeUpdateData) => {
+export const updateFeedbackSummarize = async (
+  { site_id, summary, error }: FeedbackSummarizeUpdateData,
+  generationId: string,
+  sourceIds: string[]
+) => {
   const query = `UPDATE feedback_summary
-                    SET 
-                      summary = CASE
-                                  WHEN $1::text IS NULL THEN NULL
-                                  ELSE COALESCE($1::text, summary)
-                                END,
-                      error = CASE
-                              WHEN $2::text IS NULL THEN NULL
-                              ELSE COALESCE($2::text, error)
-                            END,
-                      updated_on = now()
-                    WHERE site_id = $3
-                    RETURNING *;
-                    `;
-
-  const result = await executeQuery(query, [summary, error, site_id]);
-
-  return result.rows[0] as FeedbackSummarize;
+                  SET summary = $1::text, error = $2::text, updated_on = now(),
+                      public_source_ids = $5::uuid[]
+                  WHERE site_id = $3::uuid AND id = $4::uuid
+                  RETURNING id, site_id, summary, error, started_on, updated_on;`;
+  const result = await executeQuery(query, [summary, error, site_id, generationId, sourceIds]);
+  return (result.rows[0] as FeedbackSummarize | undefined) ?? null;
 };

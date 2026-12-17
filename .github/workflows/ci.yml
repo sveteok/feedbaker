@@ -76,3 +76,9 @@ jobs:
         env:
           NODE_ENV: test
         run: pnpm --filter @feedbaker/server test -- --run
+
+      - name: Run client query cache tests
+        run: pnpm --filter @feedbaker/client test:cache
+
+      - name: Run production Chromium smoke test
+        run: CHROME_BIN="$(command -v google-chrome)" pnpm --filter @feedbaker/client test:browser

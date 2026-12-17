@@ -1,12 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import Image from "next/image";
 import toast from "react-hot-toast";
 import { useRouter } from "next/navigation";
 
 import { useAuth } from "@/lib/providers/AuthContext";
 import { logout } from "@/lib/fetchers/users";
-import { useUserQuery } from "@/features/users/useUserQuery";
 import { useUserMutation } from "@/features/users/mutations";
 import {
   Section,
@@ -18,28 +18,30 @@ import {
 import UserDeleteContent from "@/components/users/UserDeleteContent";
 
 export default function ProfilePage() {
-  const { user: queryUser } = useUserQuery();
   const router = useRouter();
-  const { setUser, user: contextUser } = useAuth();
+  const { changeSession, user } = useAuth();
+  const [loggingOut, setLoggingOut] = useState(false);
   const deleteUserMutation = useUserMutation("onDelete");
 
-  const user = queryUser || contextUser;
   if (!user) return <p>Not signed in</p>;
   const userName = user.name;
 
   const handleLogout = async () => {
+    setLoggingOut(true);
     try {
-      const isSuccess = await logout();
+      const isSuccess = await changeSession(logout, true);
       if (!isSuccess) {
         toast.error("Logout failed");
         return;
       }
       toast.success(`Goodbye ${userName}!`);
-      setUser(null);
       router.replace("/");
+      router.refresh();
     } catch (error) {
       console.error("Google Sign-Out error:", error);
       toast.error("Google Sign-Out failed");
+    } finally {
+      setLoggingOut(false);
     }
   };
 
@@ -47,7 +49,9 @@ export default function ProfilePage() {
     <Section>
       <Title>
         Welcome, {user.name}
-        <TitleButton onClick={handleLogout}>Log out</TitleButton>
+        <TitleButton onClick={handleLogout} disabled={loggingOut || deleteUserMutation.isPending}>
+          Log out
+        </TitleButton>
       </Title>
       <SectionContent>
         <TableHolder className="bg-gray-50 flex flex-row justify-between p-6 gap-4 items-start">
@@ -116,8 +120,9 @@ export default function ProfilePage() {
       <UserDeleteContent
         user={user}
         onDelete={() => {
-          deleteUserMutation.mutate(user.user_id);
-          setUser(null);
+          if (!loggingOut && !deleteUserMutation.isPending) {
+            deleteUserMutation.mutate(user.user_id);
+          }
         }}
       />
     </Section>

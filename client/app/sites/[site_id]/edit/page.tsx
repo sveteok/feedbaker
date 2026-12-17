@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { AuthGate } from "@/components/AuthGate";
 import SiteUpdateController from "@/components/sites/SiteUpdateController";
 import {
   HydrationBoundary,
@@ -42,7 +43,9 @@ export default async function EditSitePage({
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
-      {site && <SiteUpdateController site={site} />}
+      <AuthGate ownerId={site.owner_id} redirectTo="/sites">
+        <SiteUpdateController site={site} />
+      </AuthGate>
     </HydrationBoundary>
   );
 }

@@ -1,10 +1,13 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/react-query/queryKeys";
+import { getSite } from "@/lib/fetchers/sites/sites.client";
 import { useEffect, useMemo, useState } from "react";
-import { ErrorBoundary } from "react-error-boundary";
-import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
+import { Loading } from "@/components/Loading";
+import { QueryBoundary } from "@/components/QueryBoundary";
 import Search from "@/components/Search";
 import FeedbackList from "@/components/feedback/FeedbackList";
 import PageNavigator, {
@@ -23,17 +26,30 @@ import { SvgRobot } from "../Svg";
 import { Site } from "@/types/sites";
 import { useSiteMutation } from "@/features/sites/mutations";
 
-export default function FeedbackMainPage({
-  site,
-  initialPage,
-  initialSearch,
-}: {
+type FeedbackPageProps = {
   site: Site;
   initialPage: number;
   initialSearch: string;
-}) {
+};
+
+export default function FeedbackMainPage(props: FeedbackPageProps) {
+  const { scope } = useAuth();
+  return (
+    <QueryBoundary key={scope}>
+      <FeedbackContent {...props} />
+    </QueryBoundary>
+  );
+}
+
+function FeedbackContent({ site: initialSite, initialPage, initialSearch }: FeedbackPageProps) {
+  const { data: site = initialSite } = useQuery({
+    queryKey: queryKeys.sites.detail(initialSite.site_id),
+    queryFn: ({ signal }) => getSite(initialSite.site_id, signal),
+    placeholderData: initialSite,
+    staleTime: 60_000,
+  });
   const summarizeFeedbackMutation = useSiteMutation("onSummarizeFeedback");
-  const { user } = useAuth();
+  const { user, scope } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -45,9 +61,9 @@ export default function FeedbackMainPage({
       ...DEFAULT_QUERY,
       page,
       search,
-      site_id: site.site_id,
+      site_id: initialSite.site_id,
     }),
-    [page, search, site.site_id]
+    [page, search, initialSite.site_id]
   );
 
   const handleNext = () => updateParams({ page: page + 1 });
@@ -76,7 +92,7 @@ export default function FeedbackMainPage({
     updateParams({ page: 0, search: value });
   };
 
-  const canUpdate = user && (user.user_id === site.owner_id || user?.is_admin);
+  const canUpdate = site && user && (user.user_id === site.owner_id || user.is_admin);
   const summarizeTimeoutMs = 5 * 60 * 1000;
   const [currentTime, setCurrentTime] = useState(0);
 
@@ -93,21 +109,22 @@ export default function FeedbackMainPage({
     };
   }, []);
 
-  const summStart = site.summary_started_on?.getTime() || 0;
-  const summEnd = site.summary_updated_on?.getTime() || 0;
+  const summStart = site?.summary_started_on?.getTime() || 0;
+  const summEnd = site?.summary_updated_on?.getTime() || 0;
   const now = currentTime || Math.max(summStart, summEnd);
   const summarizing =
     Boolean(summStart) &&
     summEnd < summStart &&
     now - summStart <= summarizeTimeoutMs;
-  const hasSummaryState = summarizing || Boolean(site.summary) || Boolean(site.summary_error);
+  const hasSummaryState = summarizing || Boolean(site?.summary) || Boolean(site?.summary_error);
 
   const summarizable =
     canUpdate &&
     !summarizing &&
     now - Math.max(summEnd, summStart) > summarizeTimeoutMs;
 
-  const { data: feedback } = useFeedbackQuery(query);
+  const { data: feedback } = useFeedbackQuery(query, canUpdate ? scope : null);
+  if (!site) return null;
   return (
     <>
       <Title>
@@ -165,20 +182,8 @@ export default function FeedbackMainPage({
       )}
 
       <SectionContent>
-        <ErrorBoundary
-          fallbackRender={({ error, resetErrorBoundary }) => (
-            <div className="alert alert-danger m-3">
-              <h4>Something went wrong loading sites.</h4>
-              <p>{error instanceof Error ? error.message : "Unknown error"}</p>
-              <button className="btn btn-primary" onClick={resetErrorBoundary}>
-                Try Again
-              </button>
-            </div>
-          )}
-        >
-          <Suspense
-            fallback={<div className="text-center mt-4">Loading...</div>}
-          >
+        {feedback ? (
+          <>
             <Search
               searchQuery={search}
               setSearchQuery={handleSearch}
@@ -192,8 +197,8 @@ export default function FeedbackMainPage({
               currPage={Number(query.page || 1)}
               totalPages={Math.ceil(feedback.totalCount / FEEDBACK_PAGE_SIZE)}
             />
-          </Suspense>
-        </ErrorBoundary>
+          </>
+        ) : <Loading />}
       </SectionContent>
     </>
   );

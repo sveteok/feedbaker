@@ -1,22 +1,15 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { getSites } from "@/lib/fetchers/sites";
+import { useQuery } from "@tanstack/react-query";
 
-import { useCallback, useMemo } from "react";
-import { SearchUiQueryProps } from "@/validations/sites";
-import { PaginatedSites } from "@/types/sites";
+import { getSites } from "@/lib/fetchers/sites/sites.client";
 import { queryKeys } from "@/lib/react-query/queryKeys";
+import { SearchUiQueryProps } from "@/validations/sites";
 
-export function useSitesQuery(query: SearchUiQueryProps) {
-  const queryKey = useMemo(
-    () => queryKeys.sites.lists.filtered(query),
-    [query]
-  );
-
-  const queryFn = useCallback(() => getSites(query), [query]);
-
-  return useSuspenseQuery<PaginatedSites>({
-    queryKey,
-    queryFn,
-    // refetchInterval: 60000,
+export function useSitesQuery(query: SearchUiQueryProps, scope: string | null) {
+  return useQuery({
+    queryKey: queryKeys.sites.lists.filtered(query, scope),
+    queryFn: ({ signal }) => getSites(query, scope !== null, signal),
+    staleTime: 60_000,
+    networkMode: "always",
+    throwOnError: true,
   });
 }

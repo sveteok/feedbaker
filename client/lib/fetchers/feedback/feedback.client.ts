@@ -1,4 +1,4 @@
-import { FEEDBACK_PAGE_SIZE } from "@/config/constants";
+import { API_REQUEST_TIMEOUT_MS, FEEDBACK_PAGE_SIZE } from "@/config/constants";
 import { absoluteURL } from "@/config/env";
 import { getAxiosErrorMessage } from "@/lib/utils/errors";
 import { Feedback, PaginatedFeedback } from "@/types/feedback";
@@ -31,6 +31,7 @@ export const summarizeFeedback = async (
           ...csrfHeaders,
         },
         withCredentials: true,
+        timeout: API_REQUEST_TIMEOUT_MS,
       }
     );
 
@@ -49,10 +50,12 @@ export const summarizeFeedback = async (
 };
 
 export const getFeedback = async (
-  searchUiQuery: FeedbackSearchUiQueryProps & { cookieHeader?: string }
+  searchUiQuery: FeedbackSearchUiQueryProps,
+  withCredentials = false,
+  signal?: AbortSignal
 ): Promise<PaginatedFeedback> => {
   try {
-    const { page = 1, search = "", site_id, cookieHeader } = searchUiQuery;
+    const { page = 1, search = "", site_id } = searchUiQuery;
 
     const searchRestQuery = {
       limit: FEEDBACK_PAGE_SIZE,
@@ -64,9 +67,12 @@ export const getFeedback = async (
     const response = await axios.get(`${baseURL}`, {
       headers: {
         "Cache-Control": "no-cache, no-store, must-revalidate",
-        ...(cookieHeader ? { Cookie: cookieHeader } : {}),
       },
-      withCredentials: true,
+      // The fetch adapter omits cookies for public reads, even on the same origin.
+      adapter: "fetch",
+      signal,
+      withCredentials,
+      timeout: API_REQUEST_TIMEOUT_MS,
       params: searchRestQuery,
     });
 
@@ -77,6 +83,10 @@ export const getFeedback = async (
       throw new Error("Invalid server response");
     }
 
+    if (!withCredentials && result.data.feedback.some((item) => !item.public)) {
+      throw new Error("Invalid public feedback response");
+    }
+
     return result.data;
   } catch (error: unknown) {
     console.error("getFeedback error:", error);
@@ -85,10 +95,16 @@ export const getFeedback = async (
 };
 
 export const getFeedbackDetail = async (
-  id: string
+  id: string,
+  withCredentials = false,
+  signal?: AbortSignal
 ): Promise<Feedback | null> => {
   try {
     const response = await axios.get<Feedback>(`${baseURL}/${id}`, {
+      adapter: "fetch",
+      withCredentials: withCredentials,
+      signal,
+      timeout: API_REQUEST_TIMEOUT_MS,
       headers: {
         "Cache-Control": "no-cache, no-store, must-revalidate",
       },
@@ -99,6 +115,10 @@ export const getFeedbackDetail = async (
     if (!result.success) {
       throw new Error("Get Feedback: Invalid response data");
     }
+    if (!withCredentials && !result.data.public) {
+      throw new Error("Invalid public feedback response");
+    }
+
     return result.data;
   } catch (error: unknown) {
     if (axios.isAxiosError(error) && error.response?.status === 404) {
@@ -124,6 +144,7 @@ export const editFeedback = async (
       {
         headers: csrfHeaders,
         withCredentials: true,
+        timeout: API_REQUEST_TIMEOUT_MS,
       }
     );
 
@@ -146,6 +167,7 @@ export const deleteFeedback = async (id: string): Promise<Feedback | null> => {
     const response: AxiosResponse = await axios.delete(`${baseURL}/${id}`, {
       headers: csrfHeaders,
       withCredentials: true,
+      timeout: API_REQUEST_TIMEOUT_MS,
     });
 
     const result = baseFeedbackSchema.safeParse(response.data);
@@ -165,7 +187,11 @@ export const addFeedback = async (
   content: FeedbackAddFormData
 ): Promise<Feedback | null> => {
   try {
-    const response = await axios.post<Feedback>(baseURL, content);
+    const response = await axios.post<Feedback>(baseURL, content, {
+      adapter: "fetch",
+      withCredentials: false,
+      timeout: API_REQUEST_TIMEOUT_MS,
+    });
 
     const result = baseFeedbackSchema.safeParse(response.data);
 

@@ -2,9 +2,9 @@
 
 import { useMemo } from "react";
 
-import { ErrorBoundary } from "react-error-boundary";
-import { Suspense } from "react";
 
+import { Loading } from "@/components/Loading";
+import { QueryBoundary } from "@/components/QueryBoundary";
 import Search from "@/components/Search";
 
 import { Section, SectionContent, Title } from "../Ui";
@@ -13,9 +13,20 @@ import { DEFAULT_QUERY } from "@/config/constants";
 import PageNavigator from "../Ui";
 import { SITE_PAGE_SIZE } from "@/config/constants";
 import { useSiteUsersQuery } from "@/features/users/useUserQuery";
+import { useAuth } from "@/lib/providers/AuthContext";
 import UserList from "./UserList";
 
 export default function UsersMainPage() {
+  const { scope } = useAuth();
+  return (
+    <QueryBoundary key={scope}>
+      <UsersContent />
+    </QueryBoundary>
+  );
+}
+
+function UsersContent() {
+  const { scope } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -57,7 +68,9 @@ export default function UsersMainPage() {
     updateParams({ search: value, page: 0 });
   };
 
-  const { data: users } = useSiteUsersQuery(query);
+  const { data: users } = useSiteUsersQuery(query, scope);
+
+  if (!users) return <Loading />;
 
   return (
     <Section>
@@ -73,30 +86,14 @@ export default function UsersMainPage() {
           statusText={`users found: ${users.totalCount}`}
         />
 
-        <ErrorBoundary
-          fallbackRender={({ error, resetErrorBoundary }) => (
-            <div className="alert alert-danger m-3">
-              <h4>Something went wrong loading users.</h4>
-              <p>{error instanceof Error ? error.message : "Unknown error"}</p>
-              <button className="btn btn-primary" onClick={resetErrorBoundary}>
-                Try Again
-              </button>
-            </div>
-          )}
-        >
-          <Suspense
-            fallback={<div className="text-center mt-4">Loading...</div>}
-          >
-            <UserList users={users} />
+        <UserList users={users} />
 
-            <PageNavigator
-              onNext={handleNext}
-              onPrev={handlePrev}
-              currPage={Number(page || 0)}
-              totalPages={Math.ceil(users.totalCount / SITE_PAGE_SIZE)}
-            />
-          </Suspense>
-        </ErrorBoundary>
+        <PageNavigator
+          onNext={handleNext}
+          onPrev={handlePrev}
+          currPage={Number(page || 0)}
+          totalPages={Math.ceil(users.totalCount / SITE_PAGE_SIZE)}
+        />
       </SectionContent>
     </Section>
   );

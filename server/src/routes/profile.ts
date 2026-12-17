@@ -15,7 +15,7 @@ router.get(
     if (!req.user) {
       return res.status(401).json({ error: "Not authenticated" });
     }
-    res.json(req.user);
+    res.set("Cache-Control", "private, no-store").json(req.user);
   }
 );
 

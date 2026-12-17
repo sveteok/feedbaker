@@ -2,6 +2,7 @@
 
 import { summarizeFeedback } from "@/lib/fetchers/feedback";
 import { addSite, deleteSite, editSite } from "@/lib/fetchers/sites";
+import { currentSessionScope } from "@/lib/react-query/session";
 import { queryKeys } from "@/lib/react-query/queryKeys";
 import { Site } from "@/types/sites";
 import { FeedbackSummarizeData } from "@/validations/feedback";
@@ -26,119 +27,88 @@ export type SiteMutationAction =
 
 export function useSiteMutation(
   action: "onCreate"
-): UseMutationResult<Site | null, Error, SiteAddFormData>;
+): UseMutationResult<Site | null, Error, SiteAddFormData, string | null>;
 export function useSiteMutation(
   action: "onUpdate"
-): UseMutationResult<Site | null, Error, Site>;
+): UseMutationResult<Site | null, Error, Site, string | null>;
 export function useSiteMutation(
   action: "onDelete"
-): UseMutationResult<Site | null, Error, string>;
+): UseMutationResult<Site | null, Error, string, string | null>;
 export function useSiteMutation(
   action: "onSummarizeFeedback"
-): UseMutationResult<FeedbackSummarizeData, Error, string>;
+): UseMutationResult<FeedbackSummarizeData, Error, string, string | null>;
 
 export function useSiteMutation(action: SiteMutationAction) {
   const queryClient = useQueryClient();
   const router = useRouter();
 
-  const invalidateSitesList = () =>
-    queryClient.invalidateQueries({ queryKey: queryKeys.sites.lists.root() });
+  const captureScope = () => currentSessionScope(queryClient);
+  const invalidateSite = (id: string, startedIn: string | null) => {
+    const detail = queryKeys.sites.detail(id);
+    void queryClient.cancelQueries({ queryKey: detail, exact: true });
+    void queryClient.invalidateQueries({ queryKey: detail, exact: true });
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.sites.lists.root(),
+      predicate: ({ queryKey }) => queryKey.at(-1) === null ||
+        (startedIn === captureScope() && queryKey.at(-1) === startedIn),
+    });
+  };
 
-  const createMutation = useMutation<Site | null, Error, SiteAddFormData>({
+  const createMutation = useMutation({
     mutationFn: addSite,
-    onSuccess: (newSite) => {
-      if (newSite === null) return;
-
-      queryClient.setQueryData<Site[]>(
-        queryKeys.sites.lists.root(),
-        (old = []) => [newSite, ...old]
-      );
+    onMutate: captureScope,
+    onSuccess: (site, _, startedIn) => {
+      if (!site) return;
+      invalidateSite(site.site_id, startedIn);
+      if (startedIn !== captureScope()) return;
       toast.success("Site Added!");
-      invalidateSitesList();
-      router.push(`/sites`);
+      router.push("/sites");
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, _, startedIn) => {
+      if (startedIn === captureScope()) toast.error(error.message);
+    },
   });
 
-  const updateMutation = useMutation<Site | null, Error, Site>({
+  const updateMutation = useMutation({
     mutationFn: editSite,
-    onSuccess: (updatedSite) => {
-      if (!updatedSite) return;
-
-      queryClient.setQueryData<Site[]>(
-        queryKeys.sites.lists.root(),
-        (old = []) =>
-          old.map((prev) =>
-            prev.site_id === updatedSite.site_id ? updatedSite : prev
-          )
-      );
-
-      queryClient.setQueryData<Site>(
-        queryKeys.sites.detail(updatedSite.site_id),
-        updatedSite
-      );
-
+    onMutate: captureScope,
+    onSuccess: (site, _, startedIn) => {
+      if (!site) return;
+      invalidateSite(site.site_id, startedIn);
+      if (startedIn !== captureScope()) return;
       toast.success("Site updated!");
-      invalidateSitesList();
-      // router.push(`/sites/${updatedSite.site_id}/feedback`);
+      router.refresh();
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, _, startedIn) => {
+      if (startedIn === captureScope()) toast.error(error.message);
+    },
   });
 
-  const deleteMutation = useMutation<Site | null, Error, string>({
+  const deleteMutation = useMutation({
     mutationFn: deleteSite,
-
-    onSuccess: (_, id) => {
-      queryClient.setQueryData<Site[]>(
-        queryKeys.sites.lists.root(),
-        (old = []) => old.filter((site) => site.site_id !== id)
-      );
+    onMutate: captureScope,
+    onSuccess: (_, id, startedIn) => {
+      invalidateSite(id, startedIn);
+      if (startedIn !== captureScope()) return;
       toast.success("Site deleted!");
-      invalidateSitesList();
-      router.push(`/sites`);
+      router.push("/sites");
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, _, startedIn) => {
+      if (startedIn === captureScope()) toast.error(error.message);
+    },
   });
 
-  const summarizeFeedbackMutation = useMutation<
-    FeedbackSummarizeData,
-    Error,
-    string
-  >({
+  const summarizeFeedbackMutation = useMutation({
     mutationFn: summarizeFeedback,
-
-    onSuccess: (updatedSummarizedFeedback) => {
-      if (!updatedSummarizedFeedback) return;
-
-      let updatedSite;
-      queryClient.setQueryData<Site[]>(
-        queryKeys.sites.lists.root(),
-        (old = []) =>
-          old.map((prev) => {
-            if (prev.site_id === updatedSummarizedFeedback.site_id) {
-              updatedSite = {
-                ...prev,
-                summary: updatedSummarizedFeedback.summary,
-                summary_started_on: updatedSummarizedFeedback.started_on,
-                summary_updated_on: updatedSummarizedFeedback.updated_on,
-                summary_error: updatedSummarizedFeedback.error,
-              };
-              return updatedSite;
-            }
-            return prev;
-          })
-      );
-
-      queryClient.setQueryData<Site>(
-        queryKeys.sites.detail(updatedSummarizedFeedback.site_id),
-        updatedSite
-      );
-
-      toast.success("Summarize  started!");
-      invalidateSitesList();
-      router.push(`/sites/${updatedSummarizedFeedback.site_id}/feedback`);
+    onMutate: captureScope,
+    onSuccess: (summary, _, startedIn) => {
+      if (!summary) return;
+      invalidateSite(summary.site_id, startedIn);
+      if (startedIn === captureScope()) toast.success("Summarize started!");
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, _, startedIn) => {
+      if (startedIn === captureScope()) toast.error(error.message);
+    },
   });
 
   switch (action) {

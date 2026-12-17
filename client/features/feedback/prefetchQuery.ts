@@ -1,36 +1,16 @@
-import { QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
+
 import { queryKeys } from "@/lib/react-query/queryKeys";
-import {
-  getFeedbackDetailServer,
-  getFeedbackServer,
-} from "@/lib/fetchers/feedback";
-import { FeedbackSearchUiQueryProps } from "@/validations/feedback";
+import { getFeedbackDetail } from "@/lib/fetchers/feedback/feedback.client";
 
-export async function prefetchFeedbackQuery(
+export function prefetchFeedbackDetailQuery(
   client: QueryClient,
-  query: FeedbackSearchUiQueryProps
+  feedbackId: string,
+  scope: string | null = null
 ) {
-  try {
-    await client.prefetchQuery({
-      queryKey: queryKeys.feedback.lists.filtered(query),
-      queryFn: async () => await getFeedbackServer(query),
-      staleTime: 1000 * 60,
-    });
-  } catch (error) {
-    console.error("Prefetch feedback failed:", error);
-  }
-}
-
-export async function prefetchFeedbackDetailQuery(
-  client: QueryClient,
-  feedback_id: string
-) {
-  try {
-    await client.prefetchQuery({
-      queryKey: queryKeys.sites.detail(feedback_id),
-      queryFn: () => getFeedbackDetailServer(feedback_id),
-    });
-  } catch (error) {
-    console.error("Prefetch feedback datail failed:", error);
-  }
+  return client.fetchQuery({
+    queryKey: queryKeys.feedback.detail(feedbackId, scope),
+    queryFn: ({ signal }) => getFeedbackDetail(feedbackId, scope !== null, signal),
+    retry: false,
+  });
 }

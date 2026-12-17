@@ -1,3 +1,4 @@
+import { AuthGate } from "@/components/AuthGate";
 import { getUser } from "@/lib/providers/auth";
 import { redirect } from "next/navigation";
 
@@ -12,5 +13,5 @@ export default async function ProfileLayout({
     redirect("/login"); //unauthorized
   }
 
-  return <>{children}</>;
+  return <AuthGate>{children}</AuthGate>;
 }

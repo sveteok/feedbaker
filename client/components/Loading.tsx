@@ -1,35 +1,34 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
 export function Loading() {
+  const [slow, setSlow] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 4_000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   return (
-    <div className="flex-1 bg-amber-50 xh-screen grid justify-center items-center">
-      <div className="flex flex-col gap-2 items-center text-xs text-amber-800">
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="animate-spin"
-        >
-          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
-          <path d="M12 6l0 -3" />
-          <path d="M16.25 7.75l2.15 -2.15" />
-          <path d="M18 12l3 0" />
-          <path d="M16.25 16.25l2.15 2.15" />
-          <path d="M12 18l0 3" />
-          <path d="M7.75 16.25l-2.15 2.15" />
-          <path d="M6 12l-3 0" />
-          <path d="M7.75 7.75l-2.15 -2.15" />
-        </svg>
-        <div className="text-center">
-          Loading can be slow (up to 1m)
-          <br />
-          due to free hosting server
-        </div>
-      </div>
+    <div className="flex-1 grid place-content-center p-6 text-center text-sm text-amber-800" role="status">
+      <span className="mx-auto mb-2 size-6 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin" aria-hidden="true" />
+      {slow ? "The server is waking up. This may take a moment." : "Loading..."}
+    </div>
+  );
+}
+
+export function RequestError({ retry }: { retry: () => void }) {
+  return (
+    <div className="flex-1 grid place-content-center gap-3 p-6 text-center text-sm text-amber-900">
+      <p role="alert">Unable to connect to the server. Please try again.</p>
+      <button
+        type="button"
+        className="mx-auto cursor-pointer rounded-xs bg-amber-800 px-4 py-2 text-white"
+        onClick={retry}
+      >
+        Try again
+      </button>
     </div>
   );
 }
