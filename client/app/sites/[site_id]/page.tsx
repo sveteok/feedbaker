@@ -7,11 +7,11 @@ import {
 
 import { Site } from "@/types/sites";
 import SiteCard from "@/components/sites/SiteCard";
-import { Title, TitleLinkButton } from "@/components/Ui";
+import { Title } from "@/components/Ui";
 import { siteGetByIdSchema } from "@/validations/sites";
 import { queryKeys } from "@/lib/react-query/queryKeys";
 import { prefetchSiteQuery } from "@/features/sites/prefetchQuery";
-import { getUser } from "@/lib/providers/auth";
+import SiteEditLink from "@/components/sites/SiteEditLink";
 
 export default async function SitePage({
   params,
@@ -31,21 +31,15 @@ export default async function SitePage({
   );
   if (!site) notFound();
 
-  const user = await getUser();
-
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
       {site && (
         <>
           <Title>
             {site.name}
-            {user && (user.is_admin || user.user_id === site.owner_id) && (
-              <TitleLinkButton href={`/sites/${site.site_id}/edit`}>
-                edit details
-              </TitleLinkButton>
-            )}
+            <SiteEditLink siteId={site.site_id} ownerId={site.owner_id} />
           </Title>
-          <SiteCard site={site} user={user} />
+          <SiteCard site={site} user={null} />
         </>
       )}
     </HydrationBoundary>

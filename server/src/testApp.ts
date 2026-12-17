@@ -2,7 +2,7 @@ import express from "express";
 import cookieParser from "cookie-parser";
 import authRouter from "./routes/auth";
 import {
-  authenticateOwnerOrAdmin,
+  requireAuth,
   verifyCsrfToken,
 } from "./middleware/auth";
 import { AuthenticateRequest } from "./types/users";
@@ -23,7 +23,7 @@ const testRateLimit = createRateLimiter({
 
 app.get(
   "/api/protected",
-  authenticateOwnerOrAdmin,
+  requireAuth,
   (req: AuthenticateRequest, res: express.Response) => {
     return res.json({ ok: true, user: req.user });
   }
@@ -31,7 +31,7 @@ app.get(
 
 app.post(
   "/api/protected-csrf",
-  authenticateOwnerOrAdmin,
+  requireAuth,
   verifyCsrfToken,
   (req: AuthenticateRequest, res: express.Response) => {
     return res.json({ ok: true, user: req.user });

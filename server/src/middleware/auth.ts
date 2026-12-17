@@ -2,7 +2,8 @@ import express from "express";
 import jwt from "jsonwebtoken";
 import MESSAGES from "../constants/messages";
 
-import { UserPayload, AuthenticateRequest } from "../types/users";
+import { AuthenticateRequest } from "../types/users";
+import { findUserById } from "../models/users";
 
 export const verifyCsrfToken = (
   req: AuthenticateRequest,
@@ -26,65 +27,49 @@ export const verifyCsrfToken = (
   next();
 };
 
-export const optionalAuth = (
-  req: AuthenticateRequest,
-  _res: express.Response,
-  next: express.NextFunction
-) => {
-  const JWT_SECRET = process.env.JWT_SECRET!;
-  const COOKIE_NAME = process.env.COOKIE_NAME!;
+const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
-  if (JWT_SECRET === undefined) {
-    throw new Error(MESSAGES.SECRET_ENV_NOT_SET);
-  }
+function authenticate(required: boolean) {
+  return async (req: AuthenticateRequest, res: express.Response, next: express.NextFunction) => {
+    const token = req.cookies[process.env.COOKIE_NAME!];
+    const unauthorized = () => {
+      if (!required) return next();
+      return res.set("Cache-Control", "private, no-store")
+        .status(401).json({ error: "Authentication required" });
+    };
+    if (!token) return unauthorized();
 
-  const token = req.cookies[COOKIE_NAME];
-  if (token) {
+    const secret = process.env.JWT_SECRET;
+    if (!secret) return next(new Error(MESSAGES.SECRET_ENV_NOT_SET));
+
+    let claims;
     try {
-      const decoded = jwt.verify(token, JWT_SECRET);
-      if (typeof decoded !== "string") req.user = decoded as UserPayload;
+      claims = jwt.verify(token, secret, { algorithms: ["HS256"] });
+    } catch (error) {
+      if (error instanceof jwt.JsonWebTokenError) return unauthorized();
+      return next(error);
+    }
+
+    if (
+      typeof claims === "string" ||
+      typeof claims.user_id !== "string" ||
+      !uuid.test(claims.user_id) ||
+      typeof claims.exp !== "number"
+    ) return unauthorized();
+
+    try {
+      const current = await findUserById(claims.user_id);
+      if (!current) return unauthorized();
+      // Identity is signed. Account details and privileges come from PostgreSQL.
+      req.user = { ...current, picture: current.picture ?? undefined, exp: claims.exp };
     } catch {
-      console.log("ERROR");
-      // ignore invalid token
+      return res.set("Cache-Control", "private, no-store")
+        .status(503).json({ error: "Unable to verify current permissions" });
     }
-  }
-  next();
-};
-
-export const authenticateOwnerOrAdmin = (
-  req: AuthenticateRequest,
-  res: express.Response,
-  next: express.NextFunction
-) => {
-  try {
-    const JWT_SECRET = process.env.JWT_SECRET!;
-    const COOKIE_NAME = process.env.COOKIE_NAME!;
-
-    if (JWT_SECRET === undefined) {
-      throw new Error(MESSAGES.SECRET_ENV_NOT_SET);
-    }
-
-    const token = req.cookies[COOKIE_NAME];
-    if (!token) {
-      return res.status(401).json({ error: "Missing authentication token" });
-    }
-
-    const decodedToken = jwt.verify(token, JWT_SECRET);
-
-    if (typeof decodedToken === "string") {
-      throw new Error("Invalid token payload type");
-    }
-
-    req.user = decodedToken as UserPayload;
 
     next();
-  } catch (error) {
-    if (error instanceof jwt.TokenExpiredError) {
-      return res.status(401).json({ error: "Token expired" });
-    }
-    if (error instanceof jwt.JsonWebTokenError) {
-      return res.status(401).json({ error: "Invalid token" });
-    }
-    res.status(500).send({ error: MESSAGES.INTERNAL_SERVER_ERROR });
-  }
-};
+  };
+}
+
+export const optionalAuth = authenticate(false);
+export const requireAuth = authenticate(true);

@@ -2,10 +2,12 @@
 
 import { deleteUser, handleCredentialResponse } from "@/lib/fetchers/users";
 import { useAuth } from "@/lib/providers/AuthContext";
+import { currentSessionScope } from "@/lib/react-query/session";
 import { UserPayload } from "@/types/users";
 
 import {
   useMutation,
+  useQueryClient,
   UseMutationResult,
 } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
@@ -25,10 +27,11 @@ export function useUserMutation(
 
 export function useUserMutation(
   action: "onDelete"
-): UseMutationResult<UserPayload | null, Error, string>;
+): UseMutationResult<UserPayload | null, Error, string, string | null>;
 
 export function useUserMutation(action: UserMutationAction) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { changeSession } = useAuth();
 
   const createMutation = useMutation<UserPayload | null, Error, string>({
@@ -46,8 +49,9 @@ export function useUserMutation(action: UserMutationAction) {
     onError: (error) => toast.error(error.message),
   });
 
-  const deleteMutation = useMutation<UserPayload | null, Error, string>({
+  const deleteMutation = useMutation<UserPayload | null, Error, string, string | null>({
     gcTime: 0,
+    onMutate: () => currentSessionScope(queryClient),
     mutationFn: (id) => changeSession(() => deleteUser(id), true),
 
     onSuccess: (deletedUser) => {

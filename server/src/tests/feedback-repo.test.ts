@@ -70,8 +70,8 @@ describe("Feedback Repository", () => {
       public: false,
     });
 
-    expect(updated.comment).toBe("Thanks for your opinion!");
-    expect(updated.public).toBe(false);
+    expect(updated?.comment).toBe("Thanks for your opinion!");
+    expect(updated?.public).toBe(false);
   });
 
   it("hides legacy summaries and checks that every verified source is still public", async () => {
@@ -92,7 +92,7 @@ describe("Feedback Repository", () => {
     expect(await getFeedbackBody(details)).toHaveLength(1);
     await updateFeedbackSummarize(
       { site_id: siteId, summary: "Source summary" },
-      generation.id,
+      generation!.id,
       [source.feedback_id]
     );
     expect((await findSiteById(siteId))?.summary).toBe("Source summary");
@@ -112,10 +112,10 @@ describe("Feedback Repository", () => {
     const latest = await createFeedbackSummarize(siteId);
     expect(await updateFeedbackSummarize(
       { site_id: siteId, summary: "Old response" },
-      older.id,
+      older!.id,
       []
     )).toBeNull();
-    await updateFeedbackSummarize({ site_id: siteId, summary: "New response" }, latest.id, []);
+    await updateFeedbackSummarize({ site_id: siteId, summary: "New response" }, latest!.id, []);
     expect((await findSiteById(siteId))?.summary).toBe("New response");
   });
 

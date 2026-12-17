@@ -62,8 +62,8 @@ describe("Sites Repository", () => {
       description: "Updated description",
     });
 
-    expect(updated.name).toBe("My Site Updated");
-    expect(updated.description).toBe("Updated description");
+    expect(updated?.name).toBe("My Site Updated");
+    expect(updated?.description).toBe("Updated description");
   });
 
   it("deletes a site", async () => {

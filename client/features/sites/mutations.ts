@@ -2,6 +2,7 @@
 
 import { summarizeFeedback } from "@/lib/fetchers/feedback";
 import { addSite, deleteSite, editSite } from "@/lib/fetchers/sites";
+import { ApiRequestError } from "@/lib/utils/errors";
 import { currentSessionScope } from "@/lib/react-query/session";
 import { queryKeys } from "@/lib/react-query/queryKeys";
 import { Site } from "@/types/sites";
@@ -80,7 +81,9 @@ export function useSiteMutation(action: SiteMutationAction) {
       router.refresh();
     },
     onError: (error, _, startedIn) => {
-      if (startedIn === captureScope()) toast.error(error.message);
+      if (startedIn !== captureScope()) return;
+      toast.error(error.message);
+      if (error instanceof ApiRequestError && error.status === 403) router.refresh();
     },
   });
 
@@ -94,7 +97,9 @@ export function useSiteMutation(action: SiteMutationAction) {
       router.push("/sites");
     },
     onError: (error, _, startedIn) => {
-      if (startedIn === captureScope()) toast.error(error.message);
+      if (startedIn !== captureScope()) return;
+      toast.error(error.message);
+      if (error instanceof ApiRequestError && error.status === 403) router.refresh();
     },
   });
 

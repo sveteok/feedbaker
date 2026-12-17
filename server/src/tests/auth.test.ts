@@ -1,9 +1,10 @@
-import { vi, describe, it, expect, beforeEach } from "vitest";
+import { vi, describe, it, expect, beforeAll, beforeEach } from "vitest";
 import { OAuth2Client } from "google-auth-library";
 
 import request from "supertest";
 import jwt, { SignOptions } from "jsonwebtoken";
 import app from "../testApp";
+import { createTables, executeQuery } from "../models/db";
 
 const COOKIE_NAME = "feedbaker_session";
 const SECRET = "testsecret";
@@ -11,13 +12,6 @@ process.env.JWT_SECRET = SECRET;
 process.env.COOKIE_NAME = COOKIE_NAME;
 process.env.ADMIN_USER = "admin@example.com";
 process.env.GOOGLE_CLIENT_ID = "fake-client-id";
-
-vi.mock("../models/users", () => ({
-  findOrCreateUser: vi.fn(async (googleUser) => ({
-    user_id: "11111111-1111-1111-1111-111111111111",
-    ...googleUser,
-  })),
-}));
 
 vi.mock("google-auth-library", async () => {
   const actual = await vi.importActual<typeof import("google-auth-library")>(
@@ -30,6 +24,7 @@ vi.mock("google-auth-library", async () => {
         getPayload: () => ({
           sub: "google-sub-123",
           email: "user@example.com",
+          email_verified: true,
           name: "Test User",
           picture: "http://example.com/avatar.png",
         }),
@@ -80,6 +75,17 @@ const fakeUser = {
   picture: "http://example.com/avatar.png",
 };
 
+let currentUserId: string;
+beforeAll(async () => {
+  await createTables();
+  const result = await executeQuery(
+    `INSERT INTO users (provider, provider_id, name, email)
+     VALUES ('google', gen_random_uuid()::text, 'User', 'user@example.com')
+     RETURNING user_id`
+  );
+  currentUserId = result.rows[0].user_id;
+});
+
 beforeEach(() => {
   vi.restoreAllMocks();
 });
@@ -95,6 +101,14 @@ describe("Google Auth", () => {
     expect(cookies?.[0]).toContain(COOKIE_NAME);
     expect(res.body.userPayload.email).toBe(fakeUser.email);
     expect(res.body.token).toBeUndefined();
+  });
+
+  it("preserves database role changes on Google reauthentication", async () => {
+    await request(app).post("/api/auth/google").send({ credential: "mocked.jwt.token" }).expect(200);
+    await executeQuery("UPDATE users SET is_admin = true WHERE provider_id = 'google-sub-123'");
+    const response = await request(app).post("/api/auth/google")
+      .send({ credential: "mocked.jwt.token" }).expect(200);
+    expect(response.body.userPayload.is_admin).toBe(true);
   });
 
   it("should reject invalid google token", async () => {
@@ -114,7 +128,7 @@ describe("Google Auth", () => {
 describe("JWT Auth", () => {
   it("should allow access with valid jwt cookie", async () => {
     const token = createTestToken({
-      user_id: "u1",
+      user_id: currentUserId,
       email: "user@example.com",
       name: "User",
     });
@@ -143,7 +157,7 @@ describe("JWT Auth", () => {
 
   it("should reject expired jwt cookie", async () => {
     const token = createTestToken(
-      { user_id: "u1", email: "user@example.com" },
+      { user_id: currentUserId, email: "user@example.com" },
       "-1s" // Expired token
     );
 
