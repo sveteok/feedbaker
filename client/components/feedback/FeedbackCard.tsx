@@ -22,8 +22,8 @@ const FeedbackCard = ({
   const [openUpdateForm, setOpenUpdateForm] = useState<boolean>(false);
   const [showModal, setShowModal] = useState<boolean>(false);
 
-  const updateFeedbackMutation = useFeedbackMutation("onUpdate");
-  const removeFeedbackMutation = useFeedbackMutation("onDelete");
+  const updateFeedbackMutation = useFeedbackMutation("onUpdate", feedback.site_id);
+  const removeFeedbackMutation = useFeedbackMutation("onDelete", feedback.site_id);
 
   const handleUpdateFeedback = (data: FeedbackUpdateFormData) => {
     updateFeedbackMutation.mutate(data);

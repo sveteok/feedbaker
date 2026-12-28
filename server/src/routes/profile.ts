@@ -1,7 +1,7 @@
 import express from "express";
 import crypto from "crypto";
 import {
-  authenticateOwnerOrAdmin,
+  requireAuth,
   verifyCsrfToken,
 } from "../middleware/auth";
 import { AuthenticateRequest } from "../types/users";
@@ -10,7 +10,7 @@ const router = express.Router();
 
 router.get(
   "/",
-  authenticateOwnerOrAdmin,
+  requireAuth,
   (req: AuthenticateRequest, res: express.Response) => {
     if (!req.user) {
       return res.status(401).json({ error: "Not authenticated" });

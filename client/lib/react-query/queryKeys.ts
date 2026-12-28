@@ -17,7 +17,8 @@ export const queryKeys = {
         scope: string | null = null
       ) => [...queryKeys.sites.lists.root(), normalizeFilters(filters), scope] as const,
     },
-    detail: (id: string) => [...queryKeys.sites.all, "byId", id] as const,
+    detailRoot: () => [...queryKeys.sites.all, "byId"] as const,
+    detail: (id: string) => [...queryKeys.sites.detailRoot(), id] as const,
   },
 
   feedback: {

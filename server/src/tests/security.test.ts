@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import jwt, { SignOptions } from "jsonwebtoken";
 import request from "supertest";
 
 import app from "../testApp";
+import { createTables, executeQuery } from "../models/db";
 import { resetRateLimiterBuckets } from "../middleware/rateLimit";
 
 const COOKIE_NAME = "feedbaker_session";
@@ -18,6 +19,17 @@ function createTestToken(
   return jwt.sign(payload, SECRET, { expiresIn });
 }
 
+let currentUserId: string;
+beforeAll(async () => {
+  await createTables();
+  const result = await executeQuery(
+    `INSERT INTO users (provider, provider_id, name, email)
+     VALUES ('google', gen_random_uuid()::text, 'User', 'user@example.com')
+     RETURNING user_id`
+  );
+  currentUserId = result.rows[0].user_id;
+});
+
 beforeEach(() => {
   resetRateLimiterBuckets();
 });
@@ -25,7 +37,7 @@ beforeEach(() => {
 describe("CSRF protection", () => {
   it("rejects authenticated mutation without csrf token", async () => {
     const token = createTestToken({
-      user_id: "u1",
+      user_id: currentUserId,
       email: "user@example.com",
       name: "User",
     });
@@ -40,7 +52,7 @@ describe("CSRF protection", () => {
 
   it("allows authenticated mutation with matching csrf header and cookie", async () => {
     const token = createTestToken({
-      user_id: "u1",
+      user_id: currentUserId,
       email: "user@example.com",
       name: "User",
     });

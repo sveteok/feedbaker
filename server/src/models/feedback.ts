@@ -1,3 +1,4 @@
+import { currentSiteOwnerOrAdmin } from "./permissions";
 import { executeQuery, QueryBuilder } from "./db";
 import {
   FeedbackUpdateFormData,
@@ -15,7 +16,8 @@ import {
 } from "../types/feedback";
 
 export const getFeedbackPaginated = async (
-  data: FeedbackSearchQueryProps
+  data: FeedbackSearchQueryProps,
+  includeAccess = false
 ): Promise<PaginatedFeedback> => {
   const { site_id, is_admin, search, limit = 10, offset = 0, owner_id } = data;
 
@@ -53,16 +55,34 @@ export const getFeedbackPaginated = async (
 
   qb.query += `
     ORDER BY f.created_on DESC, f.feedback_id 
-    LIMIT ${qb.addParam(limit)}::int OFFSET ${qb.addParam(offset)}::int;
+    LIMIT ${qb.addParam(limit)}::int OFFSET ${qb.addParam(offset)}::int
   `;
 
+  if (includeAccess && site_id) {
+    // Preserve the access result even if the requested page contains no feedback.
+    qb.query = `SELECT page.*, access.can_manage
+      FROM (SELECT EXISTS (
+        SELECT 1 FROM sites
+        WHERE site_id = ${qb.addParam(site_id)}::uuid
+          AND (owner_id = ${qb.addParam(owner_id)}::uuid OR ${qb.addParam(is_admin ?? false)}::boolean)
+      ) AS can_manage) access
+      LEFT JOIN LATERAL (${qb.query}) page ON true
+      ORDER BY page.created_on DESC, page.feedback_id`;
+  }
+
   const result = await executeQuery(qb.query, qb.params);
-  const feedback: Feedback[] = result.rows;
+  const feedback: Feedback[] = result.rows
+    .filter((row) => row.feedback_id !== null)
+    .map(({ can_manage: _access, ...row }) => row as Feedback);
 
   const totalCount =
-    result.rows.length > 0 ? Number(result.rows[0].total_count) : 0;
+    feedback.length > 0 ? Number(result.rows[0].total_count) : 0;
 
-  return { feedback, totalCount };
+  return {
+    feedback,
+    totalCount,
+    ...(includeAccess && site_id ? { canManage: result.rows[0].can_manage === true } : {}),
+  };
 };
 
 export const findFeedbackById = async (
@@ -120,25 +140,25 @@ export const createFeedback = async ({
 };
 
 export const updateFeedback = async (
-  data: FeedbackUpdateFormData
-): Promise<Feedback> => {
+  data: FeedbackUpdateFormData,
+  actorId: string
+): Promise<Feedback | null> => {
   const query = `UPDATE feedback SET comment=$1::text, updated_on=now(), public=$2::boolean
-                  WHERE feedback_id=$3::uuid
+                  WHERE feedback_id=$3::uuid AND ${currentSiteOwnerOrAdmin("$4", "feedback.site_id")}
                   RETURNING *`;
-  const parameters = [data.comment, data.public, data.feedback_id];
-  const result = await executeQuery(query, parameters);
-  return result.rows[0] as Feedback;
+  const result = await executeQuery(query, [data.comment, data.public, data.feedback_id, actorId]);
+  return (result.rows[0] as Feedback | undefined) ?? null;
 };
 
 export const deleteFeedback = async ({
   feedback_id,
   site_id,
-}: FeedbackDeleteFormData): Promise<Feedback | null> => {
+}: FeedbackDeleteFormData, actorId: string): Promise<Feedback | null> => {
   const query = `DELETE FROM feedback 
-                    WHERE feedback_id=$1::uuid AND site_id=$2::uuid 
+                    WHERE feedback_id=$1::uuid AND site_id=$2::uuid
+                      AND ${currentSiteOwnerOrAdmin("$3", "feedback.site_id")}
                     RETURNING *`;
-  const parameters = [feedback_id, site_id];
-  const result = await executeQuery(query, parameters);
+  const result = await executeQuery(query, [feedback_id, site_id, actorId]);
 
   return result.rows.length > 0 ? (result.rows[0] as Feedback) : null;
 };
@@ -195,17 +215,19 @@ export const getFeedbackBody = async (
 };
 
 export const createFeedbackSummarize = async (
-  site_id: string
-): Promise<FeedbackSummarize> => {
+  site_id: string,
+  actorId: string
+): Promise<FeedbackSummarize | null> => {
   const query = `INSERT INTO feedback_summary (site_id, started_on, public_source_ids)
-                  VALUES ($1::uuid, now(), ARRAY[]::uuid[])
+                  SELECT $1::uuid, now(), ARRAY[]::uuid[]
+                  WHERE ${currentSiteOwnerOrAdmin("$2", "$1::uuid")}
                   ON CONFLICT (site_id)
                     DO UPDATE SET id = gen_random_uuid(), started_on = now(),
                       summary = NULL, updated_on = NULL, error = NULL,
                       public_source_ids = ARRAY[]::uuid[]
                   RETURNING id, site_id, started_on, updated_on;`;
-  const result = await executeQuery(query, [site_id]);
-  return result.rows[0] as FeedbackSummarize;
+  const result = await executeQuery(query, [site_id, actorId]);
+  return (result.rows[0] as FeedbackSummarize | undefined) ?? null;
 };
 
 export const updateFeedbackSummarize = async (

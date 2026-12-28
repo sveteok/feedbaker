@@ -1,7 +1,7 @@
 import express from "express";
 
 import {
-  authenticateOwnerOrAdmin,
+  requireAuth,
   verifyCsrfToken,
 } from "../middleware/auth";
 import { restrictedCors } from "../middleware/cors";
@@ -18,7 +18,7 @@ const router = express.Router();
 router.get(
   "/",
   restrictedCors,
-  authenticateOwnerOrAdmin,
+  requireAuth,
   asyncHandler(async (req: AuthenticateRequest, res: express.Response) => {
     if (req.user?.is_admin !== true) {
       throw new ForbiddenError();
@@ -30,15 +30,15 @@ router.get(
       searchText: String(req.query.searchText ?? ""),
     });
 
-    const sites = await getUsersPaginated(parsed);
-    res.set("Cache-Control", "private, no-store").status(200).json(sites);
+    const users = await getUsersPaginated(parsed);
+    res.set("Cache-Control", "private, no-store").status(200).json(users);
   })
 );
 
 router.delete(
   "/:user_id",
   restrictedCors,
-  authenticateOwnerOrAdmin,
+  requireAuth,
   verifyCsrfToken,
   asyncHandler(async (req: AuthenticateRequest, res: express.Response) => {
     const parsed = userGetByIdSchema.parse(req.params);
@@ -52,19 +52,27 @@ router.delete(
 
     if (!isOwnerOrAdmin) throw new ForbiddenError();
 
-    const deletedSite = await deleteUser(parsed.user_id);
+    const deletedUser = await deleteUser(parsed.user_id, req.user!.user_id);
 
-    if (!deletedSite) throw new UserNotFoundError(parsed.user_id);
+    if (!deletedUser) throw new ForbiddenError();
 
-    const COOKIE_NAME = process.env.COOKIE_NAME!;
-    res.clearCookie(COOKIE_NAME, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-      path: "/",
+    if (req.user!.user_id === deletedUser.user_id) {
+      const COOKIE_NAME = process.env.COOKIE_NAME!;
+      res.clearCookie(COOKIE_NAME, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+        path: "/",
+      });
+    }
+
+    res.set("Cache-Control", "private, no-store").status(200).json({
+      user_id: deletedUser.user_id,
+      name: deletedUser.name,
+      email: deletedUser.email,
+      is_admin: deletedUser.is_admin === true,
+      picture: deletedUser.picture ?? undefined,
     });
-
-    res.status(200).send(deletedSite);
   })
 );
 

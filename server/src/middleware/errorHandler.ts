@@ -19,7 +19,9 @@ export function errorHandler(
   res: Response,
   _next: NextFunction
 ) {
-  console.error(`[${req.method} ${req.path}]`, err);
+  if (err instanceof DatabaseError) {
+    console.error(`Database request failed (${err.code ?? "unknown"})`);
+  }
 
   if (err instanceof ZodError) {
     return res.status(400).json({

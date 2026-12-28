@@ -2,6 +2,8 @@
 
 import { summarizeFeedback } from "@/lib/fetchers/feedback";
 import { addSite, deleteSite, editSite } from "@/lib/fetchers/sites";
+import { refreshSiteAccess } from "@/lib/react-query/siteAccess";
+import { ApiRequestError } from "@/lib/utils/errors";
 import { currentSessionScope } from "@/lib/react-query/session";
 import { queryKeys } from "@/lib/react-query/queryKeys";
 import { Site } from "@/types/sites";
@@ -79,8 +81,13 @@ export function useSiteMutation(action: SiteMutationAction) {
       toast.success("Site updated!");
       router.refresh();
     },
-    onError: (error, _, startedIn) => {
-      if (startedIn === captureScope()) toast.error(error.message);
+    onError: (error, site, startedIn) => {
+      if (startedIn !== captureScope()) return;
+      toast.error(error.message);
+      if (error instanceof ApiRequestError && error.status === 403) {
+        refreshSiteAccess(queryClient, site.site_id);
+        router.refresh();
+      }
     },
   });
 
@@ -93,8 +100,13 @@ export function useSiteMutation(action: SiteMutationAction) {
       toast.success("Site deleted!");
       router.push("/sites");
     },
-    onError: (error, _, startedIn) => {
-      if (startedIn === captureScope()) toast.error(error.message);
+    onError: (error, id, startedIn) => {
+      if (startedIn !== captureScope()) return;
+      toast.error(error.message);
+      if (error instanceof ApiRequestError && error.status === 403) {
+        refreshSiteAccess(queryClient, id);
+        router.refresh();
+      }
     },
   });
 
@@ -106,8 +118,12 @@ export function useSiteMutation(action: SiteMutationAction) {
       invalidateSite(summary.site_id, startedIn);
       if (startedIn === captureScope()) toast.success("Summarize started!");
     },
-    onError: (error, _, startedIn) => {
-      if (startedIn === captureScope()) toast.error(error.message);
+    onError: (error, siteId, startedIn) => {
+      if (startedIn !== captureScope()) return;
+      toast.error(error.message);
+      if (error instanceof ApiRequestError && error.status === 403) {
+        refreshSiteAccess(queryClient, siteId);
+      }
     },
   });
 

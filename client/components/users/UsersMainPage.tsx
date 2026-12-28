@@ -68,9 +68,9 @@ function UsersContent() {
     updateParams({ search: value, page: 0 });
   };
 
-  const { data: users } = useSiteUsersQuery(query, scope);
+  const { data: users, isFetching } = useSiteUsersQuery(query, scope);
 
-  if (!users) return <Loading />;
+  if (!users || isFetching) return <Loading />;
 
   return (
     <Section>

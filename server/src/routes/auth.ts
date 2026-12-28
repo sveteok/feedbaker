@@ -43,8 +43,7 @@ router.post(
         idToken: credential,
         audience,
       });
-    } catch (error) {
-      console.error(error);
+    } catch {
       return res.status(401).json({ error: "Invalid Google token" });
     }
 
@@ -55,7 +54,7 @@ router.post(
         .json({ error: "Invalid or malformed Google token payload" });
     }
 
-    const ADMIN_USER = process.env.ADMIN_USER || "sveteok@gmail.com";
+    const adminEmail = process.env.ADMIN_USER?.trim();
 
     const googlePayload = {
       provider: "google",
@@ -63,7 +62,7 @@ router.post(
       email: payload.email,
       name: payload.name || payload.email,
       picture: payload.picture,
-      is_admin: payload.email === ADMIN_USER,
+      is_admin: Boolean(adminEmail) && payload.email_verified === true && payload.email === adminEmail,
     };
 
     const parsed = baseUserSchema.safeParse(googlePayload);
@@ -79,8 +78,8 @@ router.post(
       user_id: user.user_id,
       email: user.email,
       name: user.name,
-      is_admin: user.is_admin,
-      picture: user.picture,
+      is_admin: user.is_admin === true,
+      picture: user.picture ?? undefined,
     } as UserPayload;
 
     const token = jwt.sign(userPayload, JWT_SECRET, {
