@@ -2,6 +2,7 @@
 
 import { deleteUser, handleCredentialResponse } from "@/lib/fetchers/users";
 import { useAuth } from "@/lib/providers/AuthContext";
+import { deleteAccount } from "./deleteAccount";
 import { currentSessionScope } from "@/lib/react-query/session";
 import { UserPayload } from "@/types/users";
 
@@ -27,7 +28,7 @@ export function useUserMutation(
 
 export function useUserMutation(
   action: "onDelete"
-): UseMutationResult<UserPayload | null, Error, string, string | null>;
+): UseMutationResult<Awaited<ReturnType<typeof deleteAccount>>, Error, string, string | null>;
 
 export function useUserMutation(action: UserMutationAction) {
   const router = useRouter();
@@ -49,18 +50,22 @@ export function useUserMutation(action: UserMutationAction) {
     onError: (error) => toast.error(error.message),
   });
 
-  const deleteMutation = useMutation<UserPayload | null, Error, string, string | null>({
+  const deleteMutation = useMutation<Awaited<ReturnType<typeof deleteAccount>>, Error, string, string | null>({
     gcTime: 0,
     onMutate: () => currentSessionScope(queryClient),
-    mutationFn: (id) => changeSession(() => deleteUser(id), true),
+    mutationFn: (id) => deleteAccount(queryClient, id, () => deleteUser(id), changeSession),
 
-    onSuccess: (deletedUser) => {
-      if (!deletedUser) return;
+    onSuccess: (deletion) => {
+      if (!deletion) return;
       toast.success("User deleted!");
-      router.replace("/");
-      router.refresh();
+      if (deletion.self) {
+        router.replace("/");
+        router.refresh();
+      }
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, _id, startedIn) => {
+      if (startedIn === currentSessionScope(queryClient)) toast.error(error.message);
+    },
   });
 
   switch (action) {

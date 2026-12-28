@@ -151,6 +151,10 @@ Response Codes
 
 POST `/api/auth/google` issues a JWT token in an **HTTP-only cookie**.
 Authenticated mutation routes require the `X-CSRF-Token` header to match the `XSRF-TOKEN` cookie.
-**profile** and **logout** endpoints require a valid JWT cookie.
+The profile endpoint requires a valid JWT cookie and an existing account. Logout clears the cookie and checks CSRF when a session cookie is present.
 JWT expiration: 10 hours.
-Admin users are automatically set based on the **ADMIN_USER** environment variable.
+New accounts receive administrator permissions only when `ADMIN_USER` is configured and matches a Google-verified email. Reauthentication preserves roles stored in PostgreSQL. If the bootstrap administrator account is deleted, signing in again with that verified email intentionally creates a new administrator account while the setting is present.
+
+Subsequent requests observe committed permission changes using the same JWT. A read already in progress may finish using the account permissions loaded for that request. Sensitive writes recheck permissions and lock the relevant account and ownership rows while the database applies the write. A write that obtains those locks first may finish before a concurrent revocation or transfer commits.
+
+The PostgreSQL certificate verification setting is tracked separately. Review the database provider's certificate requirements before enabling certificate verification (`security(db): enforce PostgreSQL TLS certificate verification`).

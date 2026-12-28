@@ -28,7 +28,8 @@ export const fetchProfile = async (
       signal,
       timeout: API_REQUEST_TIMEOUT_MS,
     });
-    return profileSchema.parse(response.data);
+    const profile = profileSchema.parse(response.data);
+    return profile.exp * 1000 > Date.now() ? profile : null;
   } catch (error) {
     if (axios.isAxiosError(error) && error.response?.status === 401) return null;
     throw error;
@@ -54,8 +55,7 @@ export const logout = async (): Promise<boolean> => {
       throw new Error("Invalid server response");
     }
     return true;
-  } catch (error: unknown) {
-    console.error("Failed to logout:", error);
+  } catch {
     return false;
   }
 };
@@ -79,14 +79,7 @@ export const handleCredentialResponse = async (
       throw new Error("Invalid server response");
     }
     return result.data.userPayload;
-  } catch (error: unknown) {
-    if (axios.isAxiosError(error)) {
-      console.error("Axios error:", error.response?.data || error.message);
-    } else if (error instanceof Error) {
-      console.error("Unexpected error:", error.message);
-    } else {
-      console.error("Unknown error:", error);
-    }
+  } catch {
     return null;
   }
 };

@@ -54,7 +54,7 @@ router.post(
         .json({ error: "Invalid or malformed Google token payload" });
     }
 
-    const ADMIN_USER = process.env.ADMIN_USER || "sveteok@gmail.com";
+    const adminEmail = process.env.ADMIN_USER?.trim();
 
     const googlePayload = {
       provider: "google",
@@ -62,7 +62,7 @@ router.post(
       email: payload.email,
       name: payload.name || payload.email,
       picture: payload.picture,
-      is_admin: payload.email_verified === true && payload.email === ADMIN_USER,
+      is_admin: Boolean(adminEmail) && payload.email_verified === true && payload.email === adminEmail,
     };
 
     const parsed = baseUserSchema.safeParse(googlePayload);

@@ -63,6 +63,7 @@ function authenticate(required: boolean) {
       // Identity is signed. Account details and privileges come from PostgreSQL.
       req.user = { ...current, picture: current.picture ?? undefined, exp: claims.exp };
     } catch {
+      console.error("Authentication database lookup failed");
       return res.set("Cache-Control", "private, no-store")
         .status(503).json({ error: "Unable to verify current permissions" });
     }

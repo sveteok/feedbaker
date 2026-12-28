@@ -26,18 +26,18 @@ jobs:
       postgres:
         image: postgres:16-bookworm
         env:
-          POSTGRES_DB: feedbaker
+          POSTGRES_DB: feedbaker_test
           POSTGRES_USER: feedbaker
           POSTGRES_PASSWORD: feedbaker
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U feedbaker -d feedbaker"
+          --health-cmd "pg_isready -U feedbaker -d feedbaker_test"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
     env:
-      DATABASE_URL: postgresql://feedbaker:feedbaker@127.0.0.1:5432/feedbaker
+      DATABASE_URL: postgresql://feedbaker:feedbaker@127.0.0.1:5432/feedbaker_test
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

@@ -61,6 +61,7 @@ export const getFeedback = async (
       offset: Math.max((page - 1) * FEEDBACK_PAGE_SIZE, 0),
       searchText: search,
       site_id,
+      include_access: withCredentials || undefined,
     };
 
     const response = await axios.get(`${baseURL}`, {

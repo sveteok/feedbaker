@@ -61,7 +61,7 @@ router.get(
       owner_id: req.user && req.user.user_id,
     });
 
-    const feedbacks = await getFeedbackPaginated(parsed);
+    const feedbacks = await getFeedbackPaginated(parsed, req.query.include_access === "true");
     res.set("Cache-Control", "private, no-store").status(200).json(feedbacks);
   })
 );

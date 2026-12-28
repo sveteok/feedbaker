@@ -1,3 +1,4 @@
+import pg from "pg";
 import express from "express";
 import cookieParser from "cookie-parser";
 import jwt from "jsonwebtoken";
@@ -6,8 +7,8 @@ import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { errorHandler } from "../middleware/errorHandler";
 import { createTables, executeQuery } from "../models/db";
-import { createFeedbackSummarize, updateFeedback as writeFeedback } from "../models/feedback";
-import { updateSite as writeSite } from "../models/sites";
+import { createFeedbackSummarize, deleteFeedback, updateFeedback as writeFeedback } from "../models/feedback";
+import { updateSite as writeSite, deleteSite } from "../models/sites";
 import * as users from "../models/users";
 import profileRouter from "../routes/profile";
 import usersRouter from "../routes/users";
@@ -175,4 +176,90 @@ it("fails closed if the current account cannot be loaded", async () => {
   } finally {
     lookup.mockRestore();
   }
+});
+
+it("preserves the administrator cookie when deleting someone else and clears it on self-deletion", async () => {
+  const adminSession = cookie(admin, true);
+  const targetSession = cookie(owner);
+  const denied = await authenticatedWrite(request(app).delete(`/api/users/${owner}`), cookie(stranger)).expect(403);
+  expect(denied.headers["set-cookie"]).toBeUndefined();
+  await request(app).get("/api/profile").set("Cookie", targetSession).expect(200);
+
+  const other = await authenticatedWrite(request(app).delete(`/api/users/${owner}`), adminSession).expect(200);
+  expect(other.headers["set-cookie"]).toBeUndefined();
+  await request(app).get("/api/users").set("Cookie", adminSession).expect(200);
+  await request(app).get("/api/profile").set("Cookie", targetSession).expect(401);
+  expect((await executeQuery("SELECT * FROM sites WHERE site_id = $1", [site])).rows).toHaveLength(0);
+
+  const self = await authenticatedWrite(request(app).delete(`/api/users/${admin}`), adminSession).expect(200);
+  expect(self.headers["set-cookie"][0]).toContain(`${cookieName}=;`);
+  await request(app).get("/api/profile").set("Cookie", adminSession).expect(401);
+});
+
+it("refuses sensitive writes when an actor is omitted at runtime", async () => {
+  expect(await Reflect.apply(writeSite, undefined, [{ site_id: site, description: "invalid" }])).toBeNull();
+  expect(await Reflect.apply(deleteSite, undefined, [site])).toBeNull();
+  expect(await Reflect.apply(writeFeedback, undefined, [{ feedback_id: privateFeedback, public: true }])).toBeNull();
+  expect(await Reflect.apply(deleteFeedback, undefined, [{ site_id: site, feedback_id: privateFeedback }])).toBeNull();
+  expect(await Reflect.apply(users.deleteUser, undefined, [owner])).toBeNull();
+  expect(await Reflect.apply(createFeedbackSummarize, undefined, [site])).toBeNull();
+});
+
+it("reports current management access alongside a public-only or empty feedback page", async () => {
+  const url = `/api/feedback?site_id=${site}&include_access=true`;
+  const session = cookie(owner);
+  const allowed = await request(app).get(url + "&offset=99").set("Cookie", session).expect(200);
+  expect(allowed.body).toEqual({ feedback: [], totalCount: 0, canManage: true });
+  await executeQuery("UPDATE sites SET owner_id = $1 WHERE site_id = $2", [stranger, site]);
+  const denied = await request(app).get(url).set("Cookie", session).expect(200);
+  expect(denied.body.canManage).toBe(false);
+  expect(denied.body.feedback.map((item: { body: string }) => item.body)).toEqual(["visible"]);
+});
+
+async function expectDeniedAfterConcurrentChange(
+  change: string,
+  params: string[],
+  write: () => Promise<unknown>,
+) {
+  const changing = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await changing.connect();
+  let pending: Promise<unknown> | undefined;
+  try {
+    await changing.query("BEGIN");
+    await changing.query(change, params);
+    const { rows } = await changing.query("SELECT pg_backend_pid() AS pid");
+    pending = write();
+    // Attach a handler immediately so a write that fails before locking cannot
+    // become an unhandled rejection while the test waits for the blocked query.
+    void pending.catch(() => {});
+    await vi.waitFor(async () => {
+      const blocked = await executeQuery(
+        "SELECT pid FROM pg_stat_activity WHERE $1::integer = ANY(pg_blocking_pids(pid))",
+        [rows[0].pid]
+      );
+      expect(blocked.rows).toHaveLength(1);
+    }, { timeout: 2_000, interval: 20 });
+    await changing.query("COMMIT");
+    expect(await pending).toBeNull();
+  } finally {
+    await changing.query("ROLLBACK");
+    await pending?.catch(() => {});
+    await changing.end();
+  }
+}
+
+it("rechecks a role change committed while a site write is waiting", async () => {
+  await expectDeniedAfterConcurrentChange(
+    "UPDATE users SET is_admin = false WHERE user_id = $1", [admin],
+    () => writeSite({ site_id: site, description: "revoked" }, admin),
+  );
+  expect((await executeQuery("SELECT description FROM sites WHERE site_id = $1", [site])).rows[0].description).toBeNull();
+});
+
+it("rechecks an ownership transfer committed while a feedback write is waiting", async () => {
+  await expectDeniedAfterConcurrentChange(
+    "UPDATE sites SET owner_id = $1 WHERE site_id = $2", [stranger, site],
+    () => writeFeedback({ feedback_id: privateFeedback, public: true }, owner),
+  );
+  expect((await executeQuery("SELECT public FROM feedback WHERE feedback_id = $1", [privateFeedback])).rows[0].public).toBe(false);
 });

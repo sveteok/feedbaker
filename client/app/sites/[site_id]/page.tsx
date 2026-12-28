@@ -37,7 +37,7 @@ export default async function SitePage({
         <>
           <Title>
             {site.name}
-            <SiteEditLink siteId={site.site_id} ownerId={site.owner_id} />
+            <SiteEditLink siteId={site.site_id} />
           </Title>
           <SiteCard site={site} user={null} />
         </>

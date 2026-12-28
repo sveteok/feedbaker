@@ -1,4 +1,4 @@
-import { vi, describe, it, expect, beforeAll, beforeEach } from "vitest";
+import { vi, describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
 import { OAuth2Client } from "google-auth-library";
 
 import request from "supertest";
@@ -88,7 +88,17 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  vi.stubEnv("ADMIN_USER", "admin@example.com");
 });
+
+afterEach(() => vi.unstubAllEnvs());
+
+function googleLogin(sub: string, email: string, verified: boolean) {
+  vi.spyOn(OAuth2Client.prototype, "verifyIdToken").mockResolvedValueOnce({
+    getPayload: () => ({ sub, email, email_verified: verified, name: "Test User" }),
+  } as unknown as Awaited<ReturnType<OAuth2Client["verifyIdToken"]>>);
+  return request(app).post("/api/auth/google").send({ credential: "mocked.jwt.token" });
+}
 
 describe("Google Auth", () => {
   it("should login successfully and set cookie", async () => {
@@ -101,6 +111,24 @@ describe("Google Auth", () => {
     expect(cookies?.[0]).toContain(COOKIE_NAME);
     expect(res.body.userPayload.email).toBe(fakeUser.email);
     expect(res.body.token).toBeUndefined();
+  });
+
+  it.each([undefined, "", "   "])("does not grant admin without explicit configuration", async (setting) => {
+    vi.stubEnv("ADMIN_USER", setting);
+    const response = await googleLogin(`unconfigured-${setting}`, "admin@example.com", true).expect(200);
+    expect(response.body.userPayload.is_admin).toBe(false);
+  });
+
+  it("requires a verified email matching the configured bootstrap address", async () => {
+    const unverified = await googleLogin("unverified-admin", "admin@example.com", false).expect(200);
+    expect(unverified.body.userPayload.is_admin).toBe(false);
+    const verified = await googleLogin("verified-admin", "admin@example.com", true).expect(200);
+    expect(verified.body.userPayload.is_admin).toBe(true);
+
+    const id = verified.body.userPayload.user_id;
+    await executeQuery("UPDATE users SET is_admin = false WHERE user_id = $1", [id]);
+    const demoted = await googleLogin("verified-admin", "admin@example.com", true).expect(200);
+    expect(demoted.body.userPayload).toMatchObject({ user_id: id, is_admin: false });
   });
 
   it("preserves database role changes on Google reauthentication", async () => {
@@ -153,6 +181,15 @@ describe("JWT Auth", () => {
 
   it("should reject missing cookie", async () => {
     await request(app).get("/api/protected").expect(401);
+  });
+
+  it("rejects a signed JWT without expiration or with a disallowed algorithm", async () => {
+    for (const token of [
+      jwt.sign({ user_id: currentUserId }, SECRET),
+      jwt.sign({ user_id: currentUserId }, SECRET, { algorithm: "HS384", expiresIn: "1h" }),
+    ]) {
+      await request(app).get("/api/protected").set("Cookie", `${COOKIE_NAME}=${token}`).expect(401);
+    }
   });
 
   it("should reject expired jwt cookie", async () => {

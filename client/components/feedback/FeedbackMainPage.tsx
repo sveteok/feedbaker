@@ -1,12 +1,10 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { queryKeys } from "@/lib/react-query/queryKeys";
-import { getSite } from "@/lib/fetchers/sites/sites.client";
+import { useVerifiedSite } from "@/features/sites/useVerifiedSite";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { Loading } from "@/components/Loading";
+import { Loading, RequestError } from "@/components/Loading";
 import { QueryBoundary } from "@/components/QueryBoundary";
 import Search from "@/components/Search";
 import FeedbackList from "@/components/feedback/FeedbackList";
@@ -24,6 +22,7 @@ import { useFeedbackQuery } from "@/features/feedback/useFeedbackQuery";
 import { useAuth } from "@/lib/providers/AuthContext";
 import { SvgRobot } from "../Svg";
 import { Site } from "@/types/sites";
+import type { UserPayload } from "@/types/users";
 import { useSiteMutation } from "@/features/sites/mutations";
 
 type FeedbackPageProps = {
@@ -33,23 +32,33 @@ type FeedbackPageProps = {
 };
 
 export default function FeedbackMainPage(props: FeedbackPageProps) {
-  const { scope } = useAuth();
+  const { user, scope } = useAuth();
+  const verification = useVerifiedSite(props.site.site_id);
+
+  if (verification.isError) {
+    return <RequestError retry={() => void verification.refetch()} />;
+  }
+  if (verification.data === null) {
+    return <p role="status">Site Not Found</p>;
+  }
+
+  const verified = verification.isSuccess && !verification.isFetching;
+  const site = verified ? verification.data : props.site;
+  const moderator = verified && user && (user.is_admin || user.user_id === site.owner_id) ? user : null;
+  const feedbackScope = moderator ? scope : null;
   return (
-    <QueryBoundary key={scope}>
-      <FeedbackContent {...props} />
+    <QueryBoundary key={feedbackScope}>
+      <FeedbackContent {...props} site={site} verified={verified} moderator={moderator} scope={feedbackScope} />
     </QueryBoundary>
   );
 }
 
-function FeedbackContent({ site: initialSite, initialPage, initialSearch }: FeedbackPageProps) {
-  const { data: site = initialSite, isFetching: checkingSite, isError: siteUnavailable } = useQuery({
-    queryKey: queryKeys.sites.detail(initialSite.site_id),
-    queryFn: ({ signal }) => getSite(initialSite.site_id, signal),
-    placeholderData: initialSite,
-    staleTime: 60_000,
-  });
+function FeedbackContent({ site, initialPage, initialSearch, verified, moderator, scope }: FeedbackPageProps & {
+  verified: boolean;
+  moderator: UserPayload | null;
+  scope: string | null;
+}) {
   const summarizeFeedbackMutation = useSiteMutation("onSummarizeFeedback");
-  const { user, scope } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -61,9 +70,9 @@ function FeedbackContent({ site: initialSite, initialPage, initialSearch }: Feed
       ...DEFAULT_QUERY,
       page,
       search,
-      site_id: initialSite.site_id,
+      site_id: site.site_id,
     }),
-    [page, search, initialSite.site_id]
+    [page, search, site.site_id]
   );
 
   const handleNext = () => updateParams({ page: page + 1 });
@@ -92,7 +101,6 @@ function FeedbackContent({ site: initialSite, initialPage, initialSearch }: Feed
     updateParams({ page: 0, search: value });
   };
 
-  const canUpdate = site && user && (user.is_admin || (!checkingSite && !siteUnavailable && user.user_id === site.owner_id));
   const summarizeTimeoutMs = 5 * 60 * 1000;
   const [currentTime, setCurrentTime] = useState(0);
 
@@ -116,15 +124,14 @@ function FeedbackContent({ site: initialSite, initialPage, initialSearch }: Feed
     Boolean(summStart) &&
     summEnd < summStart &&
     now - summStart <= summarizeTimeoutMs;
-  const hasSummaryState = summarizing || Boolean(site?.summary) || Boolean(site?.summary_error);
+  const hasSummaryState = verified && (summarizing || Boolean(site.summary) || Boolean(site.summary_error));
 
   const summarizable =
-    canUpdate &&
+    moderator &&
     !summarizing &&
     now - Math.max(summEnd, summStart) > summarizeTimeoutMs;
 
-  const { data: feedback } = useFeedbackQuery(query, canUpdate ? scope : null);
-  if (!site) return null;
+  const { data: feedback, isFetching: checkingFeedback } = useFeedbackQuery(query, scope);
   return (
     <>
       <Title>
@@ -132,6 +139,7 @@ function FeedbackContent({ site: initialSite, initialPage, initialSearch }: Feed
         {summarizable && (
           <TitleButton
             onClick={() => summarizeFeedbackMutation.mutate(site.site_id)}
+            disabled={summarizeFeedbackMutation.isPending}
           >
             <SvgRobot />
             summarize
@@ -182,7 +190,7 @@ function FeedbackContent({ site: initialSite, initialPage, initialSearch }: Feed
       )}
 
       <SectionContent>
-        {feedback ? (
+        {feedback && !(scope && checkingFeedback) ? (
           <>
             <Search
               searchQuery={search}
@@ -190,7 +198,7 @@ function FeedbackContent({ site: initialSite, initialPage, initialSearch }: Feed
               placeholder="Filter feedback..."
               statusText={`feedback found: ${feedback.totalCount}`}
             />
-            <FeedbackList feedback={feedback} user={user} />
+            <FeedbackList feedback={feedback} user={moderator} />
             <PageNavigator
               onNext={handleNext}
               onPrev={handlePrev}

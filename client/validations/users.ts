@@ -11,7 +11,7 @@ export const userSchema = baseUserSchema.extend({
   user_id: z.uuid(),
 });
 
-export const profileSchema = userSchema.extend({ exp: z.number().optional() });
+export const profileSchema = userSchema.extend({ is_admin: z.boolean(), exp: z.number().int().positive() });
 
 export const authenticatedUserSchema = z.object({
   message: z.string(),

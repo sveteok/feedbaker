@@ -22,6 +22,7 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const changing = useRef(false);
+  const sessionRevision = useRef(0);
   const channel = useRef<BroadcastChannel>(null);
   const profile = useQuery<Session>({
     queryKey: profileKey,
@@ -53,6 +54,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const notices = new BroadcastChannel("feedbaker-session");
     channel.current = notices;
     notices.onmessage = () => {
+      sessionRevision.current += 1;
       void queryClient.resetQueries({ queryKey: profileKey, exact: true });
     };
     return () => {
@@ -118,12 +120,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const changeSession = async <T,>(request: () => Promise<T>, signedOut: boolean) => {
     if (changing.current) return null;
     changing.current = true;
+    const revision = sessionRevision.current;
     try {
       const result = await request();
       if (!result) return result;
 
       // The cookie has changed. Drop the old scope before verifying the new cookie.
       await queryClient.cancelQueries({ queryKey: profileKey, exact: true });
+      if (revision !== sessionRevision.current) {
+        void queryClient.resetQueries({ queryKey: profileKey, exact: true });
+        channel.current?.postMessage("changed");
+        return null;
+      }
       if (signedOut) {
         queryClient.setQueryData<Session>(profileKey, { user: null, scope: null, signedOut: true });
       } else {

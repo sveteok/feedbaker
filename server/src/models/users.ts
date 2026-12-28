@@ -44,14 +44,18 @@ export const findOrCreateUser = async (
   return result.rows[0];
 };
 
-export const deleteUser = async (id: string, actorId?: string) => {
-  const authorize = actorId ? `AND (user_id = $2::uuid OR EXISTS (
-    SELECT 1 FROM users actor WHERE actor.user_id = $2::uuid AND actor.is_admin IS TRUE FOR SHARE
-  ))` : "";
-  const query = `DELETE FROM users WHERE user_id = $1::uuid ${authorize} RETURNING *`;
-  const parameters = actorId ? [id, actorId] : [id];
-  const result = await executeQuery(query, parameters);
-  return result.rows[0] as User | null;
+export const deleteUser = async (id: string, actorId: string) => {
+  const query = `DELETE FROM users
+    WHERE user_id = $1::uuid AND (
+      user_id = $2::uuid OR EXISTS (
+        SELECT 1 FROM users actor
+        WHERE actor.user_id = $2::uuid AND actor.is_admin IS TRUE
+        FOR SHARE
+      )
+    )
+    RETURNING *`;
+  const result = await executeQuery(query, [id, actorId]);
+  return (result.rows[0] as User | undefined) ?? null;
 };
 
 export const getUsersPaginated = async (

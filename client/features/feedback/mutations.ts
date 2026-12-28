@@ -14,6 +14,8 @@ import {
   editFeedback,
 } from "@/lib/fetchers/feedback";
 
+import { ApiRequestError } from "@/lib/utils/errors";
+import { refreshSiteAccess } from "@/lib/react-query/siteAccess";
 import { currentSessionScope } from "@/lib/react-query/session";
 import { refreshFeedbackCaches } from "./cache";
 import { Feedback } from "@/types/feedback";
@@ -37,20 +39,30 @@ export function useFeedbackMutation(
 ): UseMutationResult<Feedback | null, Error, FeedbackAddFormData, string | null>;
 
 export function useFeedbackMutation(
-  action: "onUpdate"
+  action: "onUpdate",
+  siteId: string
 ): UseMutationResult<Feedback | null, Error, FeedbackUpdateFormData, string | null>;
 
 export function useFeedbackMutation(
-  action: "onDelete"
+  action: "onDelete",
+  siteId: string
 ): UseMutationResult<Feedback | null, Error, string, string | null>;
 
-export function useFeedbackMutation(action: FeedbackMutationAction) {
+export function useFeedbackMutation(action: FeedbackMutationAction, siteId?: string) {
   const queryClient = useQueryClient();
   const router = useRouter();
 
   const captureScope = () => currentSessionScope(queryClient);
   const scopeForRefresh = (startedIn: string | null) =>
     startedIn === captureScope() ? startedIn : null;
+
+  const onModerationError = (error: Error, _input: unknown, startedIn: string | null | undefined) => {
+    if (startedIn !== captureScope()) return;
+    toast.error(error.message);
+    if (siteId && error instanceof ApiRequestError && error.status === 403) {
+      refreshSiteAccess(queryClient, siteId);
+    }
+  };
 
   const createMutation = useMutation({
     mutationFn: addFeedback,
@@ -80,9 +92,7 @@ export function useFeedbackMutation(action: FeedbackMutationAction) {
       });
       if (startedIn === captureScope()) toast.success("Feedback updated!");
     },
-    onError: (error, _, startedIn) => {
-      if (startedIn === captureScope()) toast.error(error.message);
-    },
+    onError: onModerationError,
   });
 
   const deleteMutation = useMutation({
@@ -95,9 +105,7 @@ export function useFeedbackMutation(action: FeedbackMutationAction) {
       });
       if (startedIn === captureScope()) toast.success("Feedback deleted!");
     },
-    onError: (error, _, startedIn) => {
-      if (startedIn === captureScope()) toast.error(error.message);
-    },
+    onError: onModerationError,
   });
 
   switch (action) {

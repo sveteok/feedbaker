@@ -21,6 +21,9 @@ Request Body
 | `searchText` | string  | no       | Filter feedback text |
 | `is_admin`   | boolean | no       | Used internally      |
 | `owner_id`   | UUID    | no       | Used internally      |
+| `include_access` | Boolean | no | Request the current management permission |
+
+With `include_access=true`, the paginated response includes `canManage`. The API evaluates it alongside feedback visibility, including for an empty page. A valid session that no longer has management access receives `canManage: false` and public feedback only.
 
 Response (200 OK)
 

@@ -122,12 +122,12 @@ export const createSite = async (site: SiteAddFormData) => {
   return result.rows[0] as Site;
 };
 
-export const deleteSite = async (id: string, actorId?: string) => {
-  const authorize = actorId ? `AND ${currentOwnerOrAdmin("$2", "sites.owner_id")}` : "";
-  const query = `DELETE FROM sites WHERE site_id = $1::uuid ${authorize} RETURNING *`;
-  const parameters = actorId ? [id, actorId] : [id];
-  const result = await executeQuery(query, parameters);
-  return result.rows[0] as Site | null;
+export const deleteSite = async (id: string, actorId: string) => {
+  const query = `DELETE FROM sites
+                  WHERE site_id = $1::uuid AND ${currentOwnerOrAdmin("$2", "sites.owner_id")}
+                  RETURNING *`;
+  const result = await executeQuery(query, [id, actorId]);
+  return (result.rows[0] as Site | undefined) ?? null;
 };
 
 export const updateSite = async ({
@@ -135,8 +135,7 @@ export const updateSite = async ({
   url,
   description,
   site_id,
-}: SiteUpdateFormData, actorId?: string) => {
-  const authorize = actorId ? `AND ${currentOwnerOrAdmin("$5", "sites.owner_id")}` : "";
+}: SiteUpdateFormData, actorId: string) => {
   const query = `UPDATE sites
                     SET 
                       name = COALESCE($1::text, name),
@@ -149,12 +148,10 @@ export const updateSite = async ({
                                       ELSE COALESCE($3::text, description)
                                     END,
                       updated_on = now()
-                    WHERE site_id = $4 ${authorize}
+                    WHERE site_id = $4 AND ${currentOwnerOrAdmin("$5", "sites.owner_id")}
                     RETURNING *;
                     `;
 
-  const parameters = [name, url, description, site_id];
-  if (actorId) parameters.push(actorId);
-  const result = await executeQuery(query, parameters);
+  const result = await executeQuery(query, [name, url, description, site_id, actorId]);
   return (result.rows[0] as Site | undefined) ?? null;
 };
