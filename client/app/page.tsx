@@ -2,6 +2,29 @@ import FeedbackCard from "@/components/feedback/FeedbackCard";
 import { SvgDashboard, SvgPromo, SvgSecure, SvgWidget } from "@/components/Svg";
 import { Section, SectionContent, TableHolder, Title } from "@/components/Ui";
 
+const exampleFeedback = [
+  {
+    feedback_id: "example-calendar",
+    site_id: "",
+    author: "Nora Reed",
+    body: "Could the booking calendar show available times in my time zone?",
+    public: true,
+    comment: "Thanks for the suggestion. We're adding a time zone selector to the calendar.",
+    created_on: new Date("2026-01-08T12:00:00Z"),
+    updated_on: new Date("2026-01-09T12:00:00Z"),
+  },
+  {
+    feedback_id: "example-keyboard",
+    site_id: "",
+    author: "Leo Finch",
+    body: "The reading list is easy to use. It would be helpful to reorder books with the keyboard.",
+    public: true,
+    comment: "You can now move a book up or down using the buttons beside its title.",
+    created_on: new Date("2026-01-06T12:00:00Z"),
+    updated_on: new Date("2026-01-10T12:00:00Z"),
+  },
+];
+
 export default function MainPage() {
   return (
     <>
@@ -41,37 +64,12 @@ export default function MainPage() {
         </div>
       </Section>
       <Section>
-        <Title>Recent Feedbacks</Title>
+        <Title>Example Feedback</Title>
         <SectionContent>
           <TableHolder>
-            <FeedbackCard
-              feedback={{
-                feedback_id: "",
-                site_id: "",
-                author: "Svetlana",
-                body: "Mikäli epäilet, että kyseessä on virheellinen tuote, niin ottaisitko yhteyttä verkkokauppa@bauhaus.fi, niin selvitämme asiaa mielellämme. Ystävällisin terveisin, Pinja / Asiakaspalvelu",
-                public: true,
-                comment:
-                  "Mikäli epäilet, että kyseessä on virheellinen tuote, niin ottaisitko yhteyttä verkkokauppa@bauhaus.fi, niin selvitämme asiaa mielellämme. Ystävällisin terveisin, Pinja / Asiakaspalvelu ",
-                created_on: new Date(),
-                updated_on: new Date(),
-              }}
-              user={null}
-            />
-            <FeedbackCard
-              feedback={{
-                feedback_id: "",
-                site_id: "",
-                author: "Svetlana",
-                body: "Mikäli epäilet, että kyseessä on virheellinen tuote, niin ottaisitko yhteyttä verkkokauppa@bauhaus.fi, niin selvitämme asiaa mielellämme. Ystävällisin terveisin, Pinja / Asiakaspalvelu",
-                public: true,
-                comment:
-                  "Mikäli epäilet, että kyseessä on virheellinen tuote, niin ottaisitko yhteyttä verkkokauppa@bauhaus.fi, niin selvitämme asiaa mielellämme. Ystävällisin terveisin, Pinja / Asiakaspalvelu ",
-                created_on: new Date(),
-                updated_on: new Date(),
-              }}
-              user={null}
-            />
+            {exampleFeedback.map((feedback) => (
+              <FeedbackCard key={feedback.feedback_id} feedback={feedback} user={null} />
+            ))}
           </TableHolder>
         </SectionContent>
       </Section>
