@@ -2,12 +2,16 @@
 
 import { QueryObserver } from "@tanstack/react-query";
 
+import { getSite } from "../lib/fetchers/sites/sites.client";
+import { refreshSiteAccess } from "../lib/react-query/siteAccess";
 import { deleteAccount } from "../features/users/deleteAccount";
 import { createQueryClient } from "../lib/react-query/createQueryClient";
 import { queryKeys } from "../lib/react-query/queryKeys";
 import { profileKey, removeSessionQueries } from "../lib/react-query/session";
 import { ApiRequestError } from "../lib/utils/errors";
 import { profileSchema } from "../validations/users";
+
+vi.mock("../lib/fetchers/sites/sites.client", () => ({ getSite: vi.fn() }));
 
 const oldScope = "session:old";
 const admin = {
@@ -85,7 +89,7 @@ describe("permission reconciliation", () => {
     client.clear();
   });
 
-  it("retires the former owner's feedback and invalidates only directories containing the transferred site", async () => {
+  it("retires the former owner's feedback and refreshes the active directory containing the transferred site", async () => {
     const client = createQueryClient();
     client.setQueryData(profileKey, { ...session, user: { ...admin, is_admin: false } });
     const site = "transferred-site";
@@ -96,6 +100,18 @@ describe("permission reconciliation", () => {
     client.setQueryData(directory, { sites: [{ site_id: site, owner_id: admin.user_id }] });
     client.setQueryData(unrelated, { sites: [{ site_id: "different-site", owner_id: admin.user_id }] });
     client.setQueryData(publicFeedback, { feedback: [] });
+    const updatedDirectory = deferred();
+    const reloadDirectory = vi.fn(() => updatedDirectory.promise);
+    const reloadUnrelated = vi.fn(async () => ({ sites: [] }));
+    const directoryObserver = new QueryObserver(client, {
+      queryKey: directory, queryFn: reloadDirectory, staleTime: Infinity,
+    });
+    const unrelatedObserver = new QueryObserver(client, {
+      queryKey: unrelated, queryFn: reloadUnrelated, staleTime: Infinity,
+    });
+    const unsubscribe = directoryObserver.subscribe(() => {});
+    const stopUnrelated = unrelatedObserver.subscribe(() => {});
+
     await client.fetchQuery({
       queryKey: privateFeedback, meta: { siteId: site }, queryFn: async () => ({ feedback: [] }),
     });
@@ -105,8 +121,33 @@ describe("permission reconciliation", () => {
     });
     expect(client.getQueryData(privateFeedback)).toBeUndefined();
     expect(client.getQueryData(publicFeedback)).toEqual({ feedback: [] });
-    expect(client.getQueryState(directory).isInvalidated).toBe(true);
-    expect(client.getQueryState(unrelated).isInvalidated).toBe(false);
+    expect(reloadDirectory).toHaveBeenCalledOnce();
+    expect(directoryObserver.getCurrentResult().isFetching).toBe(true);
+    expect(reloadUnrelated).not.toHaveBeenCalled();
+    const updatedSite = { site_id: site, owner_id: "new-owner" };
+    updatedDirectory.resolve({ sites: [updatedSite] });
+    await vi.waitFor(() => {
+      expect(directoryObserver.getCurrentResult().data).toEqual({ sites: [updatedSite] });
+      expect(directoryObserver.getCurrentResult().isFetching).toBe(false);
+    });
+    unsubscribe();
+    stopUnrelated();
+    client.clear();
+  });
+
+  it.each(["inactive", "absent"])("verifies ownership with an %s site-detail query", async (state) => {
+    const client = createQueryClient();
+    const site = "transferred-site";
+    const detail = queryKeys.sites.detail(site);
+    if (state === "inactive") client.setQueryData(detail, { site_id: site, owner_id: "previous-owner" });
+    vi.mocked(getSite).mockClear();
+    const updatedSite = { site_id: site, owner_id: "new-owner" };
+    vi.mocked(getSite).mockResolvedValueOnce(updatedSite);
+
+    await refreshSiteAccess(client, site);
+
+    expect(getSite).toHaveBeenCalledExactlyOnceWith(site, expect.any(AbortSignal));
+    expect(client.getQueryData(detail)).toEqual(updatedSite);
     client.clear();
   });
 

@@ -48,7 +48,7 @@ export function createQueryClient() {
         const list = query.state.data as PaginatedSites | undefined;
         return list?.sites.some((entry) => entry.site_id === siteId && entry.owner_id !== site?.owner_id) ?? false;
       },
-      refetchType: "none",
+      refetchType: "active",
     });
   };
 

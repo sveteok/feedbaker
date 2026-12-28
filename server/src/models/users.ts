@@ -64,15 +64,10 @@ export const getUsersPaginated = async (
   const qb = new QueryBuilder();
   qb.query = `SELECT 
                     user_id,
-                    provider,
-                    provider_id,
-                    user_id, 
                     name,
                     email,
                     picture,
-                    is_admin,
-                    created_on,
-                    updated_on,
+                    is_admin IS TRUE AS is_admin,
                     COUNT(*) OVER() AS total_count
                   FROM users s
                   `;
@@ -93,7 +88,13 @@ export const getUsersPaginated = async (
   `;
 
   const result = await executeQuery(qb.query, qb.params);
-  const users: UserPayload[] = result.rows;
+  const users: UserPayload[] = result.rows.map(({ user_id, name, email, picture, is_admin }) => ({
+    user_id,
+    name,
+    email,
+    is_admin,
+    ...(picture == null ? {} : { picture }),
+  }));
 
   const totalCount =
     result.rows.length > 0 ? Number(result.rows[0].total_count) : 0;
