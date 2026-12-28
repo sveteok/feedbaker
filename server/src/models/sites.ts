@@ -1,3 +1,6 @@
+import { InvalidSiteDataError } from "../constants/errors";
+import MESSAGES from "../constants/messages";
+import { currentOwnerOrAdmin } from "./permissions";
 import { executeQuery, QueryBuilder } from "./db";
 
 import {
@@ -106,23 +109,25 @@ export const createSite = async (site: SiteAddFormData) => {
                       url = EXCLUDED.url,
                       description = EXCLUDED.description,
                       updated_on = now()
+                  WHERE sites.owner_id = EXCLUDED.owner_id
                   RETURNING *`;
 
   const parameters = [site.name, site.url, site.owner_id, site.description];
 
   const result = await executeQuery(query, parameters);
   if (!result.rows.length) {
-    throw new Error("Failed to create or update site");
+    throw new InvalidSiteDataError(MESSAGES.ERROR_SITE_NAME_ALREADY_EXITS);
   }
 
   return result.rows[0] as Site;
 };
 
-export const deleteSite = async (id: string) => {
-  const query = `DELETE FROM sites WHERE site_id = $1::uuid RETURNING *`;
-  const parameters = [id];
-  const result = await executeQuery(query, parameters);
-  return result.rows[0] as Site | null;
+export const deleteSite = async (id: string, actorId: string) => {
+  const query = `DELETE FROM sites
+                  WHERE site_id = $1::uuid AND ${currentOwnerOrAdmin("$2", "sites.owner_id")}
+                  RETURNING *`;
+  const result = await executeQuery(query, [id, actorId]);
+  return (result.rows[0] as Site | undefined) ?? null;
 };
 
 export const updateSite = async ({
@@ -130,7 +135,7 @@ export const updateSite = async ({
   url,
   description,
   site_id,
-}: SiteUpdateFormData) => {
+}: SiteUpdateFormData, actorId: string) => {
   const query = `UPDATE sites
                     SET 
                       name = COALESCE($1::text, name),
@@ -143,14 +148,10 @@ export const updateSite = async ({
                                       ELSE COALESCE($3::text, description)
                                     END,
                       updated_on = now()
-                    WHERE site_id = $4
+                    WHERE site_id = $4 AND ${currentOwnerOrAdmin("$5", "sites.owner_id")}
                     RETURNING *;
                     `;
 
-  const result = await executeQuery(query, [name, url, description, site_id]);
-
-  if (!result.rows.length) {
-    throw new Error("Site name already exists for this user");
-  }
-  return result.rows[0] as Site;
+  const result = await executeQuery(query, [name, url, description, site_id, actorId]);
+  return (result.rows[0] as Site | undefined) ?? null;
 };

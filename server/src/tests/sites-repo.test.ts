@@ -60,10 +60,10 @@ describe("Sites Repository", () => {
       url: "https://mysite.dev",
       site_id: site.site_id,
       description: "Updated description",
-    });
+    }, userId);
 
-    expect(updated.name).toBe("My Site Updated");
-    expect(updated.description).toBe("Updated description");
+    expect(updated?.name).toBe("My Site Updated");
+    expect(updated?.description).toBe("Updated description");
   });
 
   it("deletes a site", async () => {
@@ -76,7 +76,7 @@ describe("Sites Repository", () => {
 
     const siteId = site.site_id;
 
-    const deleted = await deleteSite(site.site_id);
+    const deleted = await deleteSite(site.site_id, userId);
     expect(deleted?.name).toBe("Delete Test");
 
     const found = await findSiteById(siteId);

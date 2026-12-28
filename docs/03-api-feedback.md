@@ -7,20 +7,21 @@
 | POST   | `/`                      | Create new feedback entry    | no              |
 | PUT    | `/:feedback_id`          | Update (comment/public flag) | yes Owner/Admin |
 | DELETE | `/:feedback_id`          | Delete feedback              | yes Owner/Admin |
-| GET    | `/summarize?site_id=...` | Generate or get AI summary   | yes Owner/Admin |
+| POST   | `/summarize`             | Start or check an AI summary | yes Owner/Admin |
 
 ##### `GET /api/feedback` Retrieve a paginated list of feedback entries for a given site.
 
-Request Body
+Query parameters
 
-| Name         | Type    | Required | Description          |
-| ------------ | ------- | -------- | -------------------- |
-| `site_id`    | UUID    | yes      | Site ID              |
-| `limit`      | int     | no       | Default 10           |
-| `offset`     | int     | no       | Default 0            |
-| `searchText` | string  | no       | Filter feedback text |
-| `is_admin`   | boolean | no       | Used internally      |
-| `owner_id`   | UUID    | no       | Used internally      |
+| Name | Type | Required | Description |
+| --- | --- | --- | --- |
+| `site_id` | UUID | yes | Site ID |
+| `limit` | integer | no | Default 10 |
+| `offset` | integer | no | Default 0 |
+| `searchText` | string | no | Filter feedback text |
+| `include_access` | boolean | no | Include current site management permission |
+
+With `include_access=true`, the paginated response includes the boolean field `canManage`, even for an empty page. It is true for the current site owner or an administrator. A response with `canManage: false` includes only public feedback. Requests that omit `include_access=true` omit the field.
 
 Response (200 OK)
 
@@ -37,7 +38,8 @@ Response (200 OK)
       "updated_on": "2025-11-10T12:30:00Z"
     }
   ],
-  "totalCount": 1
+  "totalCount": 1,
+  "canManage": false
 }
 ```
 
@@ -121,7 +123,7 @@ Request Body
 
 | Field             | Type          | Required | Description              |
 | ----------------- | ------------- | -------- | ------------------------ |
-| `comment`         | String / null | no       | Optional internal note   |
+| `comment`         | String / null | no       | Owner reply visible wherever the feedback is visible   |
 | `feedback_public` | Boolean       | yes      | Public visibility toggle |
 
 Response (200 OK)
@@ -129,7 +131,7 @@ Response (200 OK)
 ```
 {
   "feedback_id": "b132a872-4d2c-4d77-b6a0-d11ffb9ebae1",
-  "comment": "User contacted via email",
+  "comment": "Thanks for the suggestion. We added a keyboard shortcut.",
   "public": true,
   "updated_on": "2025-11-10T12:40:00Z"
 }
@@ -177,32 +179,11 @@ Error Responses
 
 If a summarization process is already in progress, it returns the existing status instead of starting a new one.
 
-Request Body
+Send `site_id` in the request body and include the session cookie and CSRF header. The API checks whether the caller is the current site owner or an administrator.
 
-| Name       | Type    | Required | Description          |
-| ---------- | ------- | -------- | -------------------- |
-| `site_id`  | UUID    | yes      | Site ID to summarize |
-| `is_admin` | Boolean | no       | Internal use         |
-| `owner_id` | UUID    | no       | Internal use         |
+The response contains the summary job ID, site ID, and start and update timestamps. The update timestamp is null when a job has just started. Read the finished summary from the site details endpoint.
 
-Response (200 OK)
-
-```
-{
-  "site_id": "9f1d5f2e-927a-4e31-b26a-19c5c1ad92f4",
-  "summary": "Users appreciate the new UI but request faster load times.",
-  "started_on": "2025-11-10T10:30:00Z",
-  "updated_on": "2025-11-10T10:35:00Z"
-}
-```
-
-Behavior
-
-Checks if a summary is already being generated.
-If not, creates a new summarization record (feedback_summary table).
-Fetches all feedback via getFeedbackBody().
-Calls summarizeFeedback() (Google GenAI).
-Returns existing or newly started summarization entry.
+The summarizer sends only public feedback to the AI provider. A generated summary is publicly available only while every recorded source entry still exists and is public.
 
 Error Reference
 
@@ -210,7 +191,7 @@ Error Reference
 | --------- | ------------------------- | -------------------------- |
 | 400       | `ZodError`                | Validation failed          |
 | 403       | `ForbiddenError`          | Unauthorized access        |
-| 404       | `FeedbackNotFoundError`   | Record not found           |
+| 404       | `SiteNotFoundError`       | Site not found             |
 | 429       | `Too many summarize requests. Try again later.` | Rate limit exceeded |
 | 500       | `ServerError`             | Unexpected exception       |
 

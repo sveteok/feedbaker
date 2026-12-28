@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, beforeEach } from "vitest";
+import { getUsersPaginated } from "../models/users";
 import { createTables, executeQuery } from "../models/db";
 
 describe("User Repository", () => {
@@ -19,6 +20,19 @@ describe("User Repository", () => {
        RETURNING *;`
     );
     expect(result.rows[0].email).toBe("user@test.com");
+  });
+
+  it("lists only user DTO fields when the account has no picture or role", async () => {
+    const { rows } = await executeQuery(
+      `INSERT INTO users (provider, provider_id, email, name, picture, is_admin)
+       VALUES ('google', 'provider-subject', 'user@test.com', 'Test User', NULL, NULL)
+       RETURNING user_id;`
+    );
+
+    expect(await getUsersPaginated({})).toStrictEqual({
+      users: [{ user_id: rows[0].user_id, name: "Test User", email: "user@test.com", is_admin: false }],
+      totalCount: 1,
+    });
   });
 
   it("prevents duplicate provider/provider_id", async () => {

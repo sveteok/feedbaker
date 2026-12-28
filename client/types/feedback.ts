@@ -12,4 +12,5 @@ export type Feedback = {
 export interface PaginatedFeedback {
   feedback: Feedback[];
   totalCount: number;
+  canManage?: boolean;
 }

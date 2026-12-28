@@ -19,7 +19,7 @@ const shouldUseSsl =
   DATABASE_SSL === "true" ||
   (DATABASE_SSL !== "false" && (isProduction || Boolean(DATABASE_URL)));
 
-const poolConfig: pg.PoolConfig = {};
+const poolConfig: pg.PoolConfig = { connectionTimeoutMillis: 10_000 };
 
 if (DATABASE_URL) {
   poolConfig.connectionString = DATABASE_URL;
@@ -60,14 +60,6 @@ export const executeQuery = async (query: string, parameters?: unknown[]) => {
   try {
     const result = await client.query(query, parameters);
     return result;
-  } catch (error) {
-    if (error instanceof Error) {
-      console.error(error.stack);
-      error.name = "dbError";
-      throw error;
-    }
-    console.error(error);
-    throw new Error("Unknown database error");
   } finally {
     client.release();
   }

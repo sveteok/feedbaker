@@ -19,6 +19,7 @@ export type FeedbackOwnerDetail = {
 export interface PaginatedFeedback {
   feedback: Feedback[];
   totalCount: number;
+  canManage?: boolean;
 }
 
 export type FeedbackSummarize = {

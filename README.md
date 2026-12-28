@@ -247,6 +247,8 @@ pnpm --filter @feedbaker/server build
 pnpm --filter @feedbaker/server test -- --run
 ```
 
+Server tests create and truncate tables. Point `DATABASE_URL` at a disposable PostgreSQL database named `feedbaker_test` on loopback. CI creates a fresh service database for each run.
+
 ## Database Model
 
 Feedbaker uses PostgreSQL with four core tables.

@@ -42,35 +42,63 @@ async function startApi(t) {
       body, author: "Visitor", public: isPublic, created_on: date, updated_on: date };
   }
 
-  const api = { reads: [], failSite: false, injectPrivate: false, holdAdmin: false, releaseAdmin: null };
+  const api = { reads: [], failSite: false, injectPrivate: false, demoted: false, transferred: false, siteDeleted: false, holdAdmin: false, releaseAdmin: null };
   const server = createServer((request, response) => {
     const { pathname } = new URL(request.url, origin);
     const cookie = request.headers.cookie;
     api.reads.push({ pathname, cookie });
 
+    const token = cookie?.match(new RegExp(`(?:^|; )${cookieName}=([^;]+)`))?.[1];
+    let viewer;
+    try {
+      if (token) viewer = jwt.verify(token, secret);
+    } catch {
+      // Invalid cookies follow the anonymous API path.
+    }
+    if (viewer?.user_id === user.user_id && api.demoted) viewer.is_admin = false;
+
+    if (pathname === "/api/profile") {
+      return viewer ? json(response, 200, viewer) : json(response, 401, {});
+    }
+    if (pathname === `/api/users/${owner.user_id}` && request.method === "DELETE") {
+      if (viewer?.user_id !== owner.user_id || request.headers["x-csrf-token"] !== "smoke-csrf") {
+        return json(response, 403, {});
+      }
+      response.setHeader("Set-Cookie", `${cookieName}=; Max-Age=0; Path=/; HttpOnly`);
+      return json(response, 200, owner);
+    }
+    if (pathname === "/api/users") {
+      const search = new URL(request.url, origin).searchParams.get("searchText");
+      if (!viewer?.is_admin || search === "resource-denied") return json(response, 403, {});
+      return json(response, 200, { users: [owner], totalCount: 1 });
+    }
     if (pathname === `/api/sites/${missingSite}`) return json(response, 404, {});
     if (pathname === `/api/sites/${siteId}`) {
-      return api.failSite ? json(response, 500, {}) : json(response, 200, site);
+      if (api.siteDeleted) return json(response, 404, {});
+      if (api.failSite) return json(response, 500, {});
+      return json(response, 200, {
+        ...site,
+        owner_id: api.transferred ? user.user_id : owner.user_id,
+        summary: "Verified summary example",
+      });
     }
     if (pathname === "/api/sites") {
       return json(response, 200, { sites: [{ ...site, feedback_count: 1 }], totalCount: 1 });
     }
     if (pathname === "/api/feedback") {
-      let viewer;
-      const token = cookie?.match(new RegExp(`(?:^|; )${cookieName}=([^;]+)`))?.[1];
-      if (token) viewer = jwt.verify(token, secret);
       if (viewer?.is_admin && api.holdAdmin) {
-        api.releaseAdmin = () => json(response, 200, { feedback: [feedback("Late admin private", false)], totalCount: 1 });
+        api.releaseAdmin = () => json(response, 200, { feedback: [feedback("Late admin private", false)], totalCount: 1, canManage: true });
         return;
       }
-      const result = viewer?.user_id === owner.user_id
+      const ownsSite = viewer?.user_id === (api.transferred ? user.user_id : owner.user_id);
+      const result = ownsSite
         ? feedback("Owner private example", false)
         : viewer?.is_admin
           ? feedback("Admin private example", false)
           : api.injectPrivate
             ? feedback("Private DTO must be rejected", false)
             : feedback("Public example", true);
-      return json(response, 200, { feedback: [result], totalCount: 1 });
+      return json(response, 200, { feedback: [result], totalCount: 1, canManage: Boolean(ownsSite || viewer?.is_admin) });
     }
     return json(response, 404, {});
   });
@@ -211,7 +239,7 @@ test("public rendering and protected session states against an isolated API", { 
     "start", "-H", "127.0.0.1", "-p", "3300",
   ], {
     cwd: new URL("..", import.meta.url),
-    env: { ...process.env, HOSTNAME: "127.0.0.1", COOKIE_NAME: cookieName, JWT_SECRET: secret },
+    env: { ...process.env, HOSTNAME: "127.0.0.1", COOKIE_NAME: cookieName, API_URL: "http://127.0.0.1:3301", JWT_SECRET: secret },
     stdio: "inherit",
   });
   t.after(async () => {
@@ -247,10 +275,11 @@ test("public rendering and protected session states against an isolated API", { 
   const ordinaryUser = jwt.sign({ ...user, is_admin: false }, secret, { expiresIn: "5m" });
   const users = await fetch(`${origin}/users`, {
     redirect: "manual",
-    headers: { Cookie: `${cookieName}=${ordinaryUser}` },
+    headers: { Cookie: `${cookieName}=${ordinaryUser}; unrelated_cookie=ignored` },
   });
   assert.equal(users.status, 307);
   assert.equal(users.headers.get("location"), "/");
+  assert.equal(api.reads.filter(({ pathname }) => pathname === "/api/profile").at(-1)?.cookie, `${cookieName}=${ordinaryUser}`);
 
   const browser = await startBrowser(t);
   const profilePath = "/api/profile";
@@ -274,8 +303,8 @@ test("public rendering and protected session states against an isolated API", { 
   await waitFor(() => browser.text("nav button"), "navigation retry after network failure");
   assert.match(await browser.text("h1"), /Gather User Feedback/);
   await browser.click("nav button");
-  await browser.fulfill(await browser.take(profilePath), 500, {});
-  await waitFor(() => browser.text("nav button"), "navigation retry after HTTP 500");
+  await browser.fulfill(await browser.take(profilePath), 503, {});
+  await waitFor(() => browser.text("nav button"), "navigation retry after HTTP 503");
   await browser.click("nav button");
   await browser.fulfill(await browser.take(profilePath), 401, {});
   await waitFor(() => browser.text('nav a[href="/login"]'), "recovery after a failed profile request");
@@ -320,6 +349,33 @@ test("public rendering and protected session states against an isolated API", { 
 
   const session = await signIn(user);
   await waitFor(() => browser.text('nav a[href="/users"]'), "admin navigation");
+
+  await browser.click('nav a[href="/users"]');
+  await waitFor(() => browser.evaluate('document.body.innerText.includes("owner@example.com")'), "admin list");
+
+  await browser.evaluate('history.pushState(null, "", "/users?search=resource-denied")');
+  await browser.fulfill(await browser.take(profilePath), 200, jwt.decode(session));
+  await waitFor(() => browser.text('p[role="alert"]'), "resource-specific denial");
+  assert.ok(await browser.text('nav a[href="/profile"]'));
+  assert.ok(await browser.text('nav a[href="/users"]'));
+  assert.equal(browser.requests.length, 0, "A persistent 403 only rechecks the profile once");
+
+  await browser.navigate("/users");
+  await browser.fulfill(await browser.take(profilePath), 200, jwt.decode(session));
+  await waitFor(() => browser.evaluate('document.body.innerText.includes("owner@example.com")'), "admin list before demotion");
+  api.demoted = true;
+  await browser.evaluate('history.pushState(null, "", "/users?search=demoted")');
+  await browser.fulfill(await browser.take(profilePath), 200, { ...jwt.decode(session), is_admin: false });
+  await waitFor(() => browser.evaluate('location.pathname === "/"'), "demoted admin redirected");
+  assert.equal(await browser.text('nav a[href="/users"]'), undefined);
+  assert.equal(await browser.evaluate('document.body.innerText.includes("owner@example.com")'), false);
+  assert.ok(await browser.text('nav a[href="/profile"]'));
+  const staleAdminPage = await fetch(`${origin}/users`, {
+    redirect: "manual", headers: { Cookie: `${cookieName}=${session}` },
+  });
+  assert.equal(staleAdminPage.status, 307);
+  assert.equal(staleAdminPage.headers.get("location"), "/");
+  api.demoted = false;
 
   const feedbackPath = `/sites/${siteId}/feedback`;
   api.injectPrivate = true;
@@ -369,6 +425,37 @@ test("public rendering and protected session states against an isolated API", { 
   assert.equal(await browser.evaluate('document.body.innerText.includes("Late admin private")'), false);
   assert.equal(await browser.evaluate('document.body.innerText.includes("Admin private example")'), false);
 
+  const hasSummarize = () => browser.evaluate(
+    '[...document.querySelectorAll("button")].some((button) => button.textContent.trim() === "summarize")'
+  );
+  assert.equal(await hasSummarize(), true);
+  api.transferred = true;
+  await browser.evaluate(`history.pushState(null, "", "${feedbackPath}?search=after-transfer")`);
+  await browser.fulfill(await browser.take(profilePath), 200, jwt.decode(ownerSession));
+  await waitFor(() => browser.evaluate('document.body.innerText.includes("Public example")'), "public feedback after ownership transfer");
+  assert.equal(await hasSummarize(), false);
+  assert.equal(await browser.evaluate('document.body.innerText.includes("Owner private example")'), false);
+  assert.ok(await browser.text('nav a[href="/profile"]'));
+
+  api.transferred = false;
+  await browser.navigate(feedbackPath);
+  await browser.fulfill(await browser.take(profilePath), 200, jwt.decode(ownerSession));
+  await waitFor(() => browser.evaluate('document.body.innerText.includes("Owner private example") && document.body.innerText.includes("Verified summary example")'), "owner content before a failed verification");
+  api.transferred = true;
+  api.failSite = true;
+  await browser.evaluate(`history.pushState(null, "", "${feedbackPath}?search=failed-verification")`);
+  await browser.fulfill(await browser.take(profilePath), 200, jwt.decode(ownerSession));
+  await waitFor(() => browser.text('p[role="alert"]'), "site permission verification failure");
+  assert.equal(await browser.evaluate('document.body.innerText.includes("Verified summary example")'), false);
+  assert.equal(await browser.evaluate('document.body.innerText.includes("Owner private example")'), false);
+  assert.equal(await hasSummarize(), false);
+  api.failSite = false;
+  api.siteDeleted = true;
+  await browser.click('p[role="alert"] + button');
+  await waitFor(() => browser.evaluate('document.body.innerText.includes("Site Not Found")'), "site deleted while page is open");
+  api.siteDeleted = false;
+  api.transferred = false;
+
   const missing = await fetch(`${origin}/sites/${missingSite}/feedback`);
   assert.match(await missing.text(), /Site Not Found/);
   api.failSite = true;
@@ -380,6 +467,20 @@ test("public rendering and protected session states against an isolated API", { 
   await browser.click('p[role="alert"] + button');
   await waitFor(() => browser.evaluate('document.body.innerText.includes("Smoke Site")'), "site detail retry");
   assert.equal(await browser.evaluate("window.authTestDocument"), true);
+
+  await browser.click('nav a[href="/profile"]');
+  await waitFor(() => browser.evaluate('document.body.innerText.includes("Welcome, Regular Owner")'), "profile before self-deletion");
+  await browser.evaluate(`
+    (() => {
+      const field = document.querySelector('input[placeholder*="Regular Owner"]');
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      setValue.call(field, "Regular Owner");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    })()
+  `);
+  await waitFor(() => browser.evaluate('[...document.querySelectorAll("button")].some((button) => button.textContent.trim() === "Delete" && !button.disabled)'), "self-deletion confirmation");
+  await browser.evaluate('[...document.querySelectorAll("button")].find((button) => button.textContent.trim() === "Delete").click()');
+  await waitFor(() => browser.evaluate(`location.pathname === "/" && !!document.querySelector('nav a[href="/login"]')`), "self-deletion sign-out and redirect");
 
   await browser.send("Network.setCookie", { url: origin, name: cookieName, value: session, httpOnly: true });
   await browser.navigate("/profile");

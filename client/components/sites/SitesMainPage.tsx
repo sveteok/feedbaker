@@ -78,9 +78,9 @@ function SitesContent() {
     updateParams({ search: value, page: 0 });
   };
 
-  const { data: sites } = useSitesQuery(query, user?.is_admin ? scope : null);
+  const { data: sites, isFetching } = useSitesQuery(query, user?.is_admin ? scope : null);
 
-  if (!sites) return <Loading />;
+  if (!sites || user?.is_admin && isFetching) return <Loading />;
 
   return (
     <Section>
@@ -121,7 +121,7 @@ function SitesContent() {
           statusText={`sites found: ${sites.totalCount}`}
         />
 
-        <SiteList sites={sites} user={user} />
+            <SiteList sites={sites} user={isFetching ? null : user} />
 
         <PageNavigator
           onNext={handleNext}

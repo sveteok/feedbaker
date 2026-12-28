@@ -1,12 +1,13 @@
 import axios, { AxiosResponse } from "axios";
-import { z } from "zod";
-import { getAxiosErrorMessage } from "@/lib/utils/errors";
+import type { z } from "zod";
+import { ApiRequestError } from "@/lib/utils/errors";
 import { getCsrfHeaders } from "@/lib/fetchers/csrf.client";
 
 import { PaginatedUsers, UserPayload } from "@/types/users";
 import {
   authenticatedUserSchema,
   paginatedUsersSchema,
+  profileSchema,
   SearchuserQueryProps,
   SearchUserUiQueryProps,
   userSchema,
@@ -15,7 +16,6 @@ import { absoluteURL } from "@/config/env";
 import { API_REQUEST_TIMEOUT_MS, SITE_PAGE_SIZE } from "@/config/constants";
 const baseURL = `${absoluteURL}/api/users`;
 
-const profileSchema = userSchema.extend({ exp: z.number().optional() });
 export type SessionUser = z.infer<typeof profileSchema>;
 
 export const fetchProfile = async (
@@ -28,7 +28,8 @@ export const fetchProfile = async (
       signal,
       timeout: API_REQUEST_TIMEOUT_MS,
     });
-    return profileSchema.parse(response.data);
+    const profile = profileSchema.parse(response.data);
+    return profile.exp * 1000 > Date.now() ? profile : null;
   } catch (error) {
     if (axios.isAxiosError(error) && error.response?.status === 401) return null;
     throw error;
@@ -54,8 +55,7 @@ export const logout = async (): Promise<boolean> => {
       throw new Error("Invalid server response");
     }
     return true;
-  } catch (error: unknown) {
-    console.error("Failed to logout:", error);
+  } catch {
     return false;
   }
 };
@@ -79,14 +79,7 @@ export const handleCredentialResponse = async (
       throw new Error("Invalid server response");
     }
     return result.data.userPayload;
-  } catch (error: unknown) {
-    if (axios.isAxiosError(error)) {
-      console.error("Axios error:", error.response?.data || error.message);
-    } else if (error instanceof Error) {
-      console.error("Unexpected error:", error.message);
-    } else {
-      console.error("Unknown error:", error);
-    }
+  } catch {
     return null;
   }
 };
@@ -107,8 +100,7 @@ export const deleteUser = async (id: string): Promise<UserPayload | null> => {
     }
     return result.data;
   } catch (error: unknown) {
-    console.error(getAxiosErrorMessage(error));
-    throw new Error(getAxiosErrorMessage(error));
+    throw new ApiRequestError(error);
   }
 };
 
@@ -144,7 +136,6 @@ export const getSiteUsers = async (
 
     return result.data;
   } catch (error: unknown) {
-    console.error("getSites error:", error);
-    throw new Error(getAxiosErrorMessage(error));
+    throw new ApiRequestError(error);
   }
 };

@@ -67,6 +67,7 @@ export type FeedbackUpdateFormData = z.infer<typeof feedbackUpdateSchema>;
 export const paginatedFeedbackSchema = z.object({
   feedback: z.array(baseFeedbackSchema),
   totalCount: z.number(),
+  canManage: z.boolean().optional(),
 });
 
 export const feedbackSummarize = z.object({

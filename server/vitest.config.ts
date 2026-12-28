@@ -10,7 +10,7 @@ export default defineConfig({
     maxWorkers: 1,
     minWorkers: 1,
     include: ["src/tests/**/*.test.ts"],
-    setupFiles: [],
+    setupFiles: ["./src/tests/require-test-database.ts"],
     coverage: {
       reporter: ["text", "json", "html"],
     },

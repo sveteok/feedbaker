@@ -1,6 +1,6 @@
 import { API_REQUEST_TIMEOUT_MS, FEEDBACK_PAGE_SIZE } from "@/config/constants";
 import { absoluteURL } from "@/config/env";
-import { getAxiosErrorMessage } from "@/lib/utils/errors";
+import { ApiRequestError } from "@/lib/utils/errors";
 import { Feedback, PaginatedFeedback } from "@/types/feedback";
 import { getCsrfHeaders } from "@/lib/fetchers/csrf.client";
 import {
@@ -44,8 +44,7 @@ export const summarizeFeedback = async (
 
     return result.data;
   } catch (error: unknown) {
-    console.error("getFeedback error:", error);
-    throw new Error(getAxiosErrorMessage(error));
+    throw new ApiRequestError(error);
   }
 };
 
@@ -62,6 +61,7 @@ export const getFeedback = async (
       offset: Math.max((page - 1) * FEEDBACK_PAGE_SIZE, 0),
       searchText: search,
       site_id,
+      include_access: withCredentials || undefined,
     };
 
     const response = await axios.get(`${baseURL}`, {
@@ -89,8 +89,7 @@ export const getFeedback = async (
 
     return result.data;
   } catch (error: unknown) {
-    console.error("getFeedback error:", error);
-    throw new Error(getAxiosErrorMessage(error));
+    throw new ApiRequestError(error);
   }
 };
 
@@ -124,8 +123,7 @@ export const getFeedbackDetail = async (
     if (axios.isAxiosError(error) && error.response?.status === 404) {
       return null;
     }
-    console.error("getFeedback error:", error);
-    throw new Error(getAxiosErrorMessage(error));
+    throw new ApiRequestError(error);
   }
 };
 
@@ -156,8 +154,7 @@ export const editFeedback = async (
 
     return result.data;
   } catch (error: unknown) {
-    console.error(error);
-    throw new Error(getAxiosErrorMessage(error));
+    throw new ApiRequestError(error);
   }
 };
 
@@ -178,8 +175,7 @@ export const deleteFeedback = async (id: string): Promise<Feedback | null> => {
     }
     return result.data;
   } catch (error: unknown) {
-    console.error(error);
-    throw new Error(getAxiosErrorMessage(error));
+    throw new ApiRequestError(error);
   }
 };
 
@@ -201,6 +197,6 @@ export const addFeedback = async (
 
     return result.data;
   } catch (err) {
-    throw new Error(getAxiosErrorMessage(err));
+    throw new ApiRequestError(err);
   }
 };
